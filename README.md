@@ -2,7 +2,7 @@
 
 Мобильный клиент Host App для Android: Kotlin, Jetpack Compose, Material 3, тема «Жемчужница» (`PearlTheme`). Пакет `dev.hostapp.mobile`.
 
-Сейчас в репозитории только этап 0: каркас, тема, шрифты и заглушка стартового экрана. Репозиторий локальный, remote нет.
+Сделаны этап 0 (каркас, тема, шрифты) и этап 1 с подэтапом 1б: вход, восстановление сессии, refresh с ротацией, смена временного пароля, выход, регистрация и подтверждение email. Репозиторий локальный, remote нет.
 
 ## Сборка
 
@@ -13,7 +13,7 @@ source /home/box/opt/android-env.sh
 ./gradlew assembleDebug testDebugUnitTest
 ```
 
-Скриншоты заглушки (светлая и тёмная тема) пишутся в `app/src/test/screenshots/`. Чтобы перезаписать эталоны:
+Скриншоты экранов (светлая и тёмная тема, 28 состояний) пишутся в `app/src/test/screenshots/`. Чтобы перезаписать эталоны:
 
 ```sh
 ./gradlew recordRoborazziDebug
@@ -28,3 +28,5 @@ source /home/box/opt/android-env.sh
 Onest и JetBrains Mono лежат в `app/src/main/res/font/`, лицензии SIL OFL 1.1 — в `licenses/`.
 
 minSdk 26, targetSdk 35, compileSdk 37.2 (так требуют актуальные библиотеки Compose).
+
+Лист для ревью из всех скриншотов: `python3 tools/contact_sheet.py` (нужен Pillow; по умолчанию пишет в `/workspace/host-app/review/stage1-sheet.png`). Проверка эталонов: `./gradlew verifyRoborazziDebug`.
