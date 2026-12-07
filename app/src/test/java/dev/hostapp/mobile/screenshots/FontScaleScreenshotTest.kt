@@ -45,6 +45,10 @@ class FontScaleScreenshotTest : ScreenshotTestBase() {
         )
     }
 
+    @Test fun loginLongPassword() = shot("fs15-login-long-password") {
+        Login(LoginUiState(login = "ivan", password = "very-long-secret-password-0123456789-abcdefghijklmnop"))
+    }
+
     // Регистрация
     private val registerFilled = RegisterUiState(
         name = "Иван", surname = "Петров", email = "ivan@example.com",
@@ -93,7 +97,7 @@ class FontScaleScreenshotTest : ScreenshotTestBase() {
     }
 
     @Test fun logoutDialog() = shot("fs15-logout-dialog", window = true) {
-        MainPlaceholderContent(user = testUser(), onLogout = {}, initialDialogVisible = true)
+        MainPlaceholderContent(user = testUser(), onLogout = {}, initialDialogVisible = true, dialogAsOverlay = true)
     }
 
     @androidx.compose.runtime.Composable

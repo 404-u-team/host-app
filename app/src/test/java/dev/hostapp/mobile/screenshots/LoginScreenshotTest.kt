@@ -72,6 +72,10 @@ class LoginScreenshotTest : ScreenshotTestBase() {
         )
     }
 
+    @Test fun longPassword() = shot("login-long-password") {
+        Render(LoginUiState(login = "ivan", password = "very-long-secret-password-0123456789-abcdefghijklmnop"))
+    }
+
     @Test fun sessionExpired() = shot("login-session-expired") {
         val snackbar = remember { SnackbarHostState() }
         LaunchedEffect(Unit) { snackbar.showSnackbar("Сессия истекла, войдите снова", duration = SnackbarDuration.Indefinite) }

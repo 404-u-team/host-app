@@ -40,8 +40,20 @@ class VerifyEmailViewModel @Inject constructor(
         if (pendingSignup.current == null) eventChannel.send(VerifyEmailEvent.BackToLogin)
     }
 
-    fun onCodeChange(value: String) =
-        _state.update { it.copy(code = value.filter(Char::isDigit).take(AuthValidators.CODE_LENGTH), codeError = null) }
+    /** Код, для которого уже запускалась автоотправка: повторный ввод того же кода её не повторяет. */
+    private var autoSubmittedCode: String? = null
+
+    fun onCodeChange(value: String) {
+        val code = value.filter(Char::isDigit).take(AuthValidators.CODE_LENGTH)
+        _state.update { it.copy(code = code, codeError = null) }
+        if (code.length < AuthValidators.CODE_LENGTH) {
+            autoSubmittedCode = null
+            return
+        }
+        if (autoSubmittedCode == code || _state.value.loading) return
+        autoSubmittedCode = code
+        submit()
+    }
 
     fun submit() {
         val pending = pendingSignup.current ?: return eventChannel.send(VerifyEmailEvent.BackToLogin)

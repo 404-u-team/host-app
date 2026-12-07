@@ -27,7 +27,11 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class VerifyEmailViewModelTest {
     @get:Rule val main = MainDispatcherRule()
-    private val repo = mockk<AuthRepository>()
+    private val repo = mockk<AuthRepository>(relaxUnitFun = true).also {
+        // Шестая цифра теперь отправляет код сама, поэтому ответы по умолчанию нужны всем тестам.
+        coEvery { it.verifyEmail(any(), any()) } returns Result.success(RegistrationResult("ivan@example.com", verificationRequired = false))
+        coEvery { it.login(any(), any()) } returns Result.success(testUser())
+    }
     private val pending = PendingSignup().apply { set("ivan@example.com", "long-password-1") }
     private fun vm() = VerifyEmailViewModel(repo, pending)
     private val ok = Result.success(RegistrationResult("ivan@example.com", verificationRequired = false))
@@ -80,8 +84,8 @@ class VerifyEmailViewModelTest {
         coEvery { repo.verifyEmail(any(), any()) } returns ok
         coEvery { repo.login(any(), any()) } returnsMany listOf(failure(AppError.Network()), Result.success(testUser()))
         val vm = vm()
+        // Шестая цифра отправляет код сама.
         vm.onCodeChange("123456")
-        vm.submit()
         assertEquals("Email подтверждён, но войти не удалось", vm.state.value.banner?.title)
         vm.submit()
         coVerify(exactly = 1) { repo.verifyEmail(any(), any()) }

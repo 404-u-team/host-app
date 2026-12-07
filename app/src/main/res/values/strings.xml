@@ -8,8 +8,8 @@
     <string name="login_field_login">Логин или email</string>
     <string name="login_field_password">Пароль</string>
     <string name="login_submit">Войти</string>
-    <string name="login_locked">Повторить через %1$s</string>
-    <string name="login_to_register">Нет аккаунта? Зарегистрироваться</string>
+    <string name="login_no_account">Нет аккаунта?</string>
+    <string name="login_register_link">Зарегистрироваться</string>
     <string name="login_verify_email">Подтвердить email</string>
     <string name="session_expired">Сессия истекла, войдите снова</string>
 
@@ -23,13 +23,14 @@
     <string name="register_password_hint">От 12 символов</string>
     <string name="register_field_repeat">Повторите пароль</string>
     <string name="register_submit">Зарегистрироваться</string>
-    <string name="register_to_login">Уже есть аккаунт? Войти</string>
+    <string name="register_has_account">Уже есть аккаунт?</string>
+    <string name="register_login_link">Войти</string>
 
     <!-- Подтверждение email -->
     <string name="verify_title">Подтверждение email</string>
     <string name="verify_subtitle">Мы отправили код на %1$s. Введите 6 цифр из письма.</string>
     <string name="verify_field_code">Код из письма</string>
-    <string name="verify_code_hint">Код действует 10 минут. Не пришло письмо? Запросите код снова.</string>
+    <string name="verify_code_hint">Код действует 10 минут</string>
     <string name="verify_submit">Подтвердить</string>
     <string name="verify_resend">Отправить код снова</string>
     <string name="verify_resend_wait">Отправить снова через %1$s</string>

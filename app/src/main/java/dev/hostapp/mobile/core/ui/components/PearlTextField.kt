@@ -7,6 +7,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -44,6 +50,9 @@ fun PearlTextField(
     imeAction: ImeAction = ImeAction.Next,
     onImeAction: (() -> Unit)? = null,
     maxLength: Int? = null,
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
+    autofill: ContentType? = null,
+    textStyle: TextStyle? = null,
 ) {
     var revealed by rememberSaveable { mutableStateOf(false) }
     val hidden = isPassword && !revealed
@@ -55,22 +64,38 @@ fun PearlTextField(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = PearlTheme.spacing.touchTarget)
-                .semantics { if (error != null) error(error) },
+                .semantics {
+                    if (error != null) error(error)
+                    if (autofill != null) contentType = autofill
+                },
             enabled = enabled,
             label = { Text(label) },
             singleLine = true,
             isError = error != null,
             shape = PearlShape.tile,
             visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
+            textStyle = textStyle ?: LocalTextStyle.current,
             keyboardOptions = KeyboardOptions(
+                capitalization = capitalization,
+                autoCorrectEnabled = false,
                 keyboardType = if (isPassword) KeyboardType.Password else keyboardType,
                 imeAction = imeAction,
             ),
-            keyboardActions = KeyboardActions(onAny = { onImeAction?.invoke() }),
+            keyboardActions = KeyboardActions(
+                onNext = { onImeAction?.invoke() },
+                onDone = { onImeAction?.invoke() },
+                onGo = { onImeAction?.invoke() },
+            ),
             trailingIcon = if (isPassword) {
                 {
-                    TextButton(onClick = { revealed = !revealed }, enabled = enabled) {
-                        Text(if (revealed) "Скрыть" else "Показать", style = MaterialTheme.typography.labelMedium)
+                    val label = if (revealed) "Скрыть" else "Показать"
+                    val description = if (revealed) "Скрыть пароль" else "Показать пароль"
+                    TextButton(
+                        onClick = { revealed = !revealed },
+                        enabled = enabled,
+                        modifier = Modifier.semantics { contentDescription = description },
+                    ) {
+                        Text(label, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             } else {
@@ -89,7 +114,7 @@ fun PearlTextField(
                 text = supporting,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = PearlTheme.spacing.lg, top = PearlTheme.spacing.xs),
+                modifier = Modifier.padding(start = PearlTheme.spacing.lg, top = PearlTheme.spacing.sm),
             )
         }
     }

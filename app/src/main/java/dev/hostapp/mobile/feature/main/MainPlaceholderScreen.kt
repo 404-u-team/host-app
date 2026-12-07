@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import dev.hostapp.mobile.R
 import dev.hostapp.mobile.core.auth.UserProfile
 import dev.hostapp.mobile.core.ui.components.PearlConfirmDialog
+import dev.hostapp.mobile.core.ui.components.PearlDialogOverlay
 import dev.hostapp.mobile.core.ui.components.PearlOutlineButton
 import dev.hostapp.mobile.core.ui.label
 import dev.hostapp.mobile.core.ui.theme.PearlTheme
@@ -31,6 +32,8 @@ fun MainPlaceholderContent(
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
     initialDialogVisible: Boolean = false,
+    /** Скриншоты: рисовать диалог в том же окне (суррогат), а не отдельным окном. */
+    dialogAsOverlay: Boolean = false,
 ) {
     var dialogVisible by rememberSaveable { mutableStateOf(initialDialogVisible) }
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -55,17 +58,30 @@ fun MainPlaceholderContent(
         }
     }
     if (dialogVisible) {
-        PearlConfirmDialog(
-            title = stringResource(R.string.logout_dialog_title),
-            text = stringResource(R.string.logout_dialog_text),
-            confirmLabel = stringResource(R.string.logout_dialog_confirm),
-            dismissLabel = stringResource(R.string.logout_dialog_dismiss),
-            onConfirm = {
-                dialogVisible = false
-                onLogout()
-            },
-            onDismiss = { dialogVisible = false },
-        )
+        val onConfirm = {
+            dialogVisible = false
+            onLogout()
+        }
+        val onDismiss = { dialogVisible = false }
+        if (dialogAsOverlay) {
+            PearlDialogOverlay(
+                title = stringResource(R.string.logout_dialog_title),
+                text = stringResource(R.string.logout_dialog_text),
+                confirmLabel = stringResource(R.string.logout_dialog_confirm),
+                dismissLabel = stringResource(R.string.logout_dialog_dismiss),
+                onConfirm = onConfirm,
+                onDismiss = onDismiss,
+            )
+        } else {
+            PearlConfirmDialog(
+                title = stringResource(R.string.logout_dialog_title),
+                text = stringResource(R.string.logout_dialog_text),
+                confirmLabel = stringResource(R.string.logout_dialog_confirm),
+                dismissLabel = stringResource(R.string.logout_dialog_dismiss),
+                onConfirm = onConfirm,
+                onDismiss = onDismiss,
+            )
+        }
     }
 }
 

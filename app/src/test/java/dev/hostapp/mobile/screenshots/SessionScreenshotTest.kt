@@ -28,6 +28,6 @@ class SessionScreenshotTest : ScreenshotTestBase() {
     }
 
     @Test fun logoutDialog() = shot("logout-dialog", window = true) {
-        MainPlaceholderContent(user = testUser(), onLogout = {}, initialDialogVisible = true)
+        MainPlaceholderContent(user = testUser(), onLogout = {}, initialDialogVisible = true, dialogAsOverlay = true)
     }
 }
