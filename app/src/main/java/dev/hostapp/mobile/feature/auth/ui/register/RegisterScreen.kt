@@ -1,0 +1,94 @@
+package dev.hostapp.mobile.feature.auth.ui.register
+
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import dev.hostapp.mobile.R
+import dev.hostapp.mobile.core.ui.components.PearlErrorBanner
+import dev.hostapp.mobile.core.ui.components.PearlPrimaryButton
+import dev.hostapp.mobile.core.ui.components.PearlTextField
+import dev.hostapp.mobile.feature.auth.ui.AuthScaffold
+
+private const val FIELD_MAX = 255
+
+@Composable
+fun RegisterContent(
+    state: RegisterUiState,
+    onNameChange: (String) -> Unit,
+    onSurnameChange: (String) -> Unit,
+    onEmailChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onRepeatChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onOpenLogin: () -> Unit,
+    modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState = SnackbarHostState(),
+) {
+    AuthScaffold(
+        title = stringResource(R.string.register_title),
+        subtitle = stringResource(R.string.register_subtitle),
+        modifier = modifier,
+        snackbarHostState = snackbarHostState,
+    ) {
+        PearlTextField(
+            value = state.name,
+            onValueChange = onNameChange,
+            label = stringResource(R.string.register_field_name),
+            error = state.nameError,
+            enabled = !state.loading,
+            maxLength = FIELD_MAX,
+        )
+        PearlTextField(
+            value = state.surname,
+            onValueChange = onSurnameChange,
+            label = stringResource(R.string.register_field_surname),
+            error = state.surnameError,
+            enabled = !state.loading,
+            maxLength = FIELD_MAX,
+        )
+        PearlTextField(
+            value = state.email,
+            onValueChange = onEmailChange,
+            label = stringResource(R.string.register_field_email),
+            error = state.emailError,
+            enabled = !state.loading,
+            keyboardType = KeyboardType.Email,
+            maxLength = FIELD_MAX,
+        )
+        PearlTextField(
+            value = state.password,
+            onValueChange = onPasswordChange,
+            label = stringResource(R.string.register_field_password),
+            error = state.passwordError,
+            helper = stringResource(R.string.register_password_hint),
+            enabled = !state.loading,
+            isPassword = true,
+            maxLength = FIELD_MAX,
+        )
+        PearlTextField(
+            value = state.repeat,
+            onValueChange = onRepeatChange,
+            label = stringResource(R.string.register_field_repeat),
+            error = state.repeatError,
+            enabled = !state.loading,
+            isPassword = true,
+            imeAction = ImeAction.Done,
+            onImeAction = onSubmit,
+            maxLength = FIELD_MAX,
+        )
+        state.banner?.let { PearlErrorBanner(it) }
+        PearlPrimaryButton(
+            text = stringResource(R.string.register_submit),
+            onClick = onSubmit,
+            loading = state.loading,
+        )
+        TextButton(onClick = onOpenLogin, enabled = !state.loading) {
+            Text(stringResource(R.string.register_to_login))
+        }
+    }
+}
