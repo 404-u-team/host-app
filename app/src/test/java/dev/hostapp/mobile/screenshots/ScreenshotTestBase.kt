@@ -29,14 +29,32 @@ abstract class ScreenshotTestBase {
     val composeRule = createComposeRule()
 
     /** [window] = true для диалогов: они живут в отдельном окне, поэтому снимаем весь экран. */
-    protected fun shot(name: String, window: Boolean = false, content: @Composable () -> Unit) {
+    /**
+     * [afterLight] и [afterDark] вызываются после снимка соответствующей темы: можно прокрутить экран
+     * и снять второй кадр `<name>-scrolled-<theme>.png`.
+     */
+    protected fun shot(
+        name: String,
+        window: Boolean = false,
+        afterLight: (() -> Unit)? = null,
+        afterDark: (() -> Unit)? = null,
+        content: @Composable () -> Unit,
+    ) {
         var dark by mutableStateOf(false)
         composeRule.setContent { PearlTheme(darkTheme = dark) { content() } }
         composeRule.waitForIdle()
         capture("$name-light", window)
+        if (afterLight != null) {
+            afterLight()
+            capture("$name-scrolled-light", window)
+        }
         dark = true
         composeRule.waitForIdle()
         capture("$name-dark", window)
+        if (afterDark != null) {
+            afterDark()
+            capture("$name-scrolled-dark", window)
+        }
     }
 
     private fun capture(name: String, window: Boolean) {

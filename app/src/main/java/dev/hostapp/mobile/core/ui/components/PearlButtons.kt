@@ -4,7 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -19,9 +19,10 @@ import androidx.compose.ui.unit.dp
 import dev.hostapp.mobile.core.ui.theme.PearlShape
 import dev.hostapp.mobile.core.ui.theme.PearlTheme
 
+/** Минимум 50 dp; при крупном шрифте кнопка растёт (STYLEGUIDE §5: высоты не фиксировать). */
 private val ButtonHeight = 50.dp
 
-/** Главная кнопка: капсула 50 dp. При [loading] показывает спиндер и «Отправляем…», нажатия блокируются. */
+/** Главная кнопка: капсула от 50 dp. При [loading] показывает спиндер и «Отправляем…», нажатия блокируются. */
 @Composable
 fun PearlPrimaryButton(
     text: String,
@@ -34,7 +35,7 @@ fun PearlPrimaryButton(
     Button(
         onClick = onClick,
         enabled = enabled && !loading,
-        modifier = modifier.fillMaxWidth().height(ButtonHeight),
+        modifier = modifier.fillMaxWidth().heightIn(min = ButtonHeight),
         shape = PearlShape.pill,
         colors = ButtonDefaults.buttonColors(
             disabledContainerColor = if (loading) {
@@ -67,7 +68,7 @@ fun PearlPrimaryButton(
     }
 }
 
-/** Вторичная кнопка: капсула 50 dp с рамкой 1.5 dp. */
+/** Вторичная кнопка: капсула от 50 dp с рамкой 1.5 dp. */
 @Composable
 fun PearlOutlineButton(
     text: String,
@@ -78,7 +79,7 @@ fun PearlOutlineButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(ButtonHeight),
+        modifier = modifier.fillMaxWidth().heightIn(min = ButtonHeight),
         shape = PearlShape.pill,
         border = BorderStroke(
             1.5.dp,
