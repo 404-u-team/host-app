@@ -7,7 +7,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hostapp.mobile.core.auth.SessionState
 import dev.hostapp.mobile.core.ui.error.toBanner
 import dev.hostapp.mobile.feature.auth.ui.password.ChangePasswordRoute
-import dev.hostapp.mobile.feature.main.MainPlaceholderContent
+import dev.hostapp.mobile.feature.main.MainTabsScreen
 import dev.hostapp.mobile.feature.session.SessionViewModel
 import dev.hostapp.mobile.feature.session.SplashContent
 
@@ -30,7 +30,7 @@ fun HostAppNavHost(viewModel: SessionViewModel = hiltViewModel()) {
             if (current.user.mustChangePassword) {
                 ChangePasswordRoute(onLogout = viewModel::logout)
             } else {
-                MainPlaceholderContent(user = current.user, onLogout = viewModel::logout)
+                MainTabsScreen(user = current.user, onLogout = viewModel::logout)
             }
     }
 }
