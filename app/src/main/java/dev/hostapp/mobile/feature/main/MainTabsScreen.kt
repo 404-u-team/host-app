@@ -12,9 +12,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import dev.hostapp.mobile.core.auth.Role
 import dev.hostapp.mobile.core.auth.UserProfile
 import dev.hostapp.mobile.core.ui.theme.PearlTheme
 import dev.hostapp.mobile.feature.requests.domain.RequestItem
@@ -43,6 +43,28 @@ fun MainTabsScreen(
     serversState: ServersListUiState = sampleServersState(),
 ) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
+    var requestsQuery by rememberSaveable { mutableStateOf(requestsState.query) }
+    var serversQuery by rememberSaveable { mutableStateOf(serversState.query) }
+
+    val filteredRequests = remember(requestsState.items, requestsQuery) {
+        val q = requestsQuery.trim()
+        if (q.isEmpty()) requestsState.items else requestsState.items.filter {
+            it.title.contains(q, ignoreCase = true) ||
+                it.id.contains(q, ignoreCase = true) ||
+                (it.serverName?.contains(q, ignoreCase = true) == true) ||
+                it.author.contains(q, ignoreCase = true)
+        }
+    }
+    val filteredServers = remember(serversState.items, serversQuery) {
+        val q = serversQuery.trim()
+        if (q.isEmpty()) serversState.items else serversState.items.filter {
+            it.name.contains(q, ignoreCase = true) ||
+                it.address.contains(q, ignoreCase = true) ||
+                it.os.contains(q, ignoreCase = true) ||
+                it.tags.any { tag -> tag.contains(q, ignoreCase = true) }
+        }
+    }
+
     Scaffold(
         modifier = modifier,
         containerColor = PearlTheme.colors.card,
@@ -62,13 +84,23 @@ fun MainTabsScreen(
         val inner = Modifier.padding(padding)
         when (tab) {
             MainTab.REQUESTS -> RequestsListContent(
-                state = requestsState,
-                onQueryChange = {}, onRefresh = {}, onRetry = {}, onLoadMore = {},
+                state = requestsState.copy(
+                    query = requestsQuery,
+                    items = filteredRequests,
+                    mode = if (requestsState.mode == RequestsListMode.NORMAL && filteredRequests.isEmpty()) RequestsListMode.EMPTY else requestsState.mode,
+                ),
+                onQueryChange = { requestsQuery = it },
+                onRefresh = {}, onRetry = {}, onLoadMore = {},
                 modifier = inner,
             )
             MainTab.SERVERS -> ServersListContent(
-                state = serversState,
-                onQueryChange = {}, onRefresh = {}, onRetry = {}, onLoadMore = {},
+                state = serversState.copy(
+                    query = serversQuery,
+                    items = filteredServers,
+                    mode = if (serversState.mode == ServersListMode.NORMAL && filteredServers.isEmpty()) ServersListMode.EMPTY else serversState.mode,
+                ),
+                onQueryChange = { serversQuery = it },
+                onRefresh = {}, onRetry = {}, onLoadMore = {},
                 modifier = inner,
             )
             MainTab.PROFILE -> MainPlaceholderContent(user = user, onLogout = onLogout, modifier = inner)
