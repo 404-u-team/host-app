@@ -13,7 +13,7 @@ import dev.hostapp.mobile.core.ui.theme.PearlTheme
  * Общий каркас формы: элементы идут сверху вниз с ритмом отступов из токенов.
  *
  * Ритм (spacing из tokens.json):
- * - между полями 16 dp (`lg`);
+ * - между полями 16 dp от рамки до рамки (`fieldGap`, с учётом верхнего отступа OutlinedTextField ~8 dp);
  * - если под полем подсказка или ошибка, до следующего элемента 8 dp (`sm`) (отступ внутри поля, см. PearlTextField);
  * - перед главной кнопкой 24 dp (`xxl`, «spacing.l» у Дизайнера);
  * - между кнопками 16 dp (`lg`);
@@ -39,7 +39,7 @@ class PearlFormScope internal constructor(private val column: ColumnScope) : Col
         val s = PearlTheme.spacing
         val height = when (gap) {
             FormGap.None -> s.none
-            FormGap.Fields -> s.lg
+            FormGap.Fields -> s.fieldGap
             FormGap.AfterHint -> s.sm
             FormGap.BeforePrimary -> s.xxl
             FormGap.BetweenButtons -> s.lg

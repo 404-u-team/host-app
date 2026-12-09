@@ -21,6 +21,8 @@ data class PearlSpacing(
     val huge: Dp = 48.dp,
     val screenHorizontal: Dp = 16.dp,
     val cardPadding: Dp = 16.dp,
+    /** Вертикальный зазор между полями формы: 16 dp от рамки до рамки с учётом верхнего отступа OutlinedTextField (~8 dp). */
+    val fieldGap: Dp = 8.dp,
     val listGap: Dp = 12.dp,
     val sectionGap: Dp = 24.dp,
     val touchTarget: Dp = 48.dp,

@@ -54,7 +54,7 @@ fun RateLimitBanner(
     val timeHeight = with(density) { measurer.measure(time, monoStyle).size.height.toDp() }
 
     val visible = buildAnnotatedString {
-        append("Слишком много попыток. Повторить можно через ")
+        append("Слишком много попыток.\nПовторить можно через\u00A0")
         appendInlineContent(TIME_ID, time)
     }
     val inline = mapOf(
