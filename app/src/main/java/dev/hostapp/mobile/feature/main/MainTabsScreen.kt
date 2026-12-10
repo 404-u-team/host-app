@@ -1,21 +1,38 @@
 package dev.hostapp.mobile.feature.main
 
-import android.R as AndroidR
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import dev.hostapp.mobile.core.auth.Role
 import dev.hostapp.mobile.core.auth.UserProfile
+import dev.hostapp.mobile.core.ui.components.PearlBottomNav
+import dev.hostapp.mobile.core.ui.components.PearlHaloBackground
+import dev.hostapp.mobile.core.ui.components.PearlIcons
+import dev.hostapp.mobile.core.ui.components.PearlNavItem
+import dev.hostapp.mobile.core.ui.components.PearlRootTopBar
+import dev.hostapp.mobile.core.ui.components.PearlSnackbarHost
+import dev.hostapp.mobile.core.ui.components.initialsOf
+import dev.hostapp.mobile.core.ui.components.list.PearlEmptyState
 import dev.hostapp.mobile.core.ui.theme.PearlTheme
 import dev.hostapp.mobile.feature.requests.domain.RequestItem
 import dev.hostapp.mobile.feature.requests.domain.RequestStatus
@@ -26,12 +43,18 @@ import dev.hostapp.mobile.feature.servers.domain.ServerItem
 import dev.hostapp.mobile.feature.servers.ui.ServersListContent
 import dev.hostapp.mobile.feature.servers.ui.ServersListMode
 import dev.hostapp.mobile.feature.servers.ui.ServersListUiState
+import kotlinx.coroutines.launch
 
-enum class MainTab(val label: String) { REQUESTS("Заявки"), SERVERS("Серверы"), PROFILE("Профиль") }
+enum class MainTab(val label: String, val icon: ImageVector) {
+    REQUESTS("Заявки", PearlIcons.FileText),
+    SERVERS("Серверы", PearlIcons.Server),
+    ANALYTICS("Аналитика", PearlIcons.BarChart),
+    PROFILE("Профиль", PearlIcons.User),
+}
 
 /**
- * Каркас главного раздела (этап 2, списки). Данные пока заглушечные — до подключения API.
- * VIEWER видит только свои заявки/серверы и профиль (только чтение).
+ * Каркас главного раздела: верхний ряд с жемчужиной, заголовок экрана, плавающая
+ * навигация с FAB. VIEWER не видит FAB и доступных на запись действий.
  */
 @Composable
 fun MainTabsScreen(
@@ -41,6 +64,8 @@ fun MainTabsScreen(
     initialTab: MainTab = MainTab.REQUESTS,
     requestsState: RequestsListUiState? = null,
     serversState: ServersListUiState? = null,
+    onOpenNotifications: (() -> Unit)? = null,
+    onCreateRequest: (() -> Unit)? = null,
 ) {
     val baseRequests = remember(user.id, user.name, user.surname) { requestsState ?: sampleRequestsState(user) }
     val baseServers = remember { serversState ?: sampleServersState() }
@@ -67,47 +92,140 @@ fun MainTabsScreen(
         }
     }
 
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val canWrite = user.primaryRole != Role.VIEWER
+    val newRequests = baseRequests.items.count { it.status == RequestStatus.CREATED }
+
+    val topTitle = when (tab) {
+        MainTab.REQUESTS -> "Заявки"
+        MainTab.SERVERS -> "Серверы"
+        MainTab.ANALYTICS -> "Аналитика"
+        MainTab.PROFILE -> "Профиль"
+    }
+    val topSubtitle = when (tab) {
+        MainTab.REQUESTS -> waitingLabel(newRequests)
+        MainTab.SERVERS -> serverCountLabel(baseServers.items.size)
+        MainTab.ANALYTICS -> "Сводка по заявкам и серверам"
+        MainTab.PROFILE -> "Аккаунт и доступ"
+    }
+
     Scaffold(
         modifier = modifier,
-        containerColor = PearlTheme.colors.card,
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { PearlSnackbarHost(snackbarHostState) },
         bottomBar = {
-            NavigationBar(containerColor = PearlTheme.colors.navBar) {
-                MainTab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = tab == t,
-                        onClick = { tab = t },
-                        icon = { Icon(painterResource(AndroidR.drawable.ic_menu_agenda), contentDescription = null) },
-                        label = { Text(t.label) },
+            PearlBottomNav(
+                items = MainTab.entries.map { PearlNavItem(it.label, it.icon) },
+                selectedIndex = tab.ordinal,
+                onSelect = { tab = MainTab.entries[it] },
+                showFab = canWrite,
+                onFabClick = {
+                    if (onCreateRequest != null) {
+                        onCreateRequest()
+                    } else {
+                        scope.launch { snackbarHostState.showSnackbar("Создание заявки появится на следующем этапе") }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        PearlHaloBackground(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .statusBarsPadding(),
+            ) {
+                PearlRootTopBar(
+                    title = topTitle,
+                    subtitle = topSubtitle,
+                    initials = initialsOf(user.name, user.surname),
+                    modifier = Modifier.padding(horizontal = PearlTheme.spacing.screenHorizontal),
+                    onNotificationsClick = {
+                        if (onOpenNotifications != null) {
+                            onOpenNotifications()
+                        } else {
+                            scope.launch { snackbarHostState.showSnackbar("Уведомлений пока нет") }
+                        }
+                    },
+                    onAvatarClick = { tab = MainTab.PROFILE },
+                )
+                when (tab) {
+                    MainTab.REQUESTS -> RequestsListContent(
+                        state = baseRequests.copy(
+                            query = requestsQuery,
+                            items = filteredRequests,
+                            mode = if (baseRequests.mode == RequestsListMode.NORMAL && filteredRequests.isEmpty()) {
+                                RequestsListMode.EMPTY
+                            } else {
+                                baseRequests.mode
+                            },
+                        ),
+                        onQueryChange = { requestsQuery = it },
+                        onRefresh = {}, onRetry = {}, onLoadMore = {},
+                        modifier = Modifier.weight(1f),
+                        showHeader = false,
+                        onCreateRequest = if (canWrite) {
+                            { onCreateRequest?.invoke() ?: scope.launch { snackbarHostState.showSnackbar("Создание заявки появится на следующем этапе") } }
+                        } else {
+                            null
+                        },
+                        onFiltersClick = {
+                            scope.launch { snackbarHostState.showSnackbar("Фильтры появятся на следующем этапе") }
+                        },
+                    )
+                    MainTab.SERVERS -> ServersListContent(
+                        state = baseServers.copy(
+                            query = serversQuery,
+                            items = filteredServers,
+                            mode = if (baseServers.mode == ServersListMode.NORMAL && filteredServers.isEmpty()) {
+                                ServersListMode.EMPTY
+                            } else {
+                                baseServers.mode
+                            },
+                        ),
+                        onQueryChange = { serversQuery = it },
+                        onRefresh = {}, onRetry = {}, onLoadMore = {},
+                        modifier = Modifier.weight(1f),
+                        showHeader = false,
+                    )
+                    MainTab.ANALYTICS -> AnalyticsContent(modifier = Modifier.weight(1f))
+                    MainTab.PROFILE -> MainPlaceholderContent(
+                        user = user,
+                        onLogout = onLogout,
+                        modifier = Modifier.weight(1f),
+                        showHeader = false,
                     )
                 }
             }
-        },
-    ) { padding ->
-        val inner = Modifier.padding(padding)
-        when (tab) {
-            MainTab.REQUESTS -> RequestsListContent(
-                state = baseRequests.copy(
-                    query = requestsQuery,
-                    items = filteredRequests,
-                    mode = if (baseRequests.mode == RequestsListMode.NORMAL && filteredRequests.isEmpty()) RequestsListMode.EMPTY else baseRequests.mode,
-                ),
-                onQueryChange = { requestsQuery = it },
-                onRefresh = {}, onRetry = {}, onLoadMore = {},
-                modifier = inner,
-            )
-            MainTab.SERVERS -> ServersListContent(
-                state = baseServers.copy(
-                    query = serversQuery,
-                    items = filteredServers,
-                    mode = if (baseServers.mode == ServersListMode.NORMAL && filteredServers.isEmpty()) ServersListMode.EMPTY else baseServers.mode,
-                ),
-                onQueryChange = { serversQuery = it },
-                onRefresh = {}, onRetry = {}, onLoadMore = {},
-                modifier = inner,
-            )
-            MainTab.PROFILE -> MainPlaceholderContent(user = user, onLogout = onLogout, modifier = inner)
         }
     }
+}
+
+@Composable
+private fun AnalyticsContent(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize()) {
+        PearlEmptyState(
+            title = "Аналитика скоро появится",
+            text = "Здесь будут графики по заявкам и серверам за выбранный период.",
+            modifier = Modifier.align(Alignment.Center),
+        )
+    }
+}
+
+private fun waitingLabel(count: Int): String = when {
+    count == 0 -> "Активных заявок пока нет"
+    count % 10 == 1 && count % 100 != 11 -> "$count новая ждёт решения"
+    count % 10 in 2..4 && count % 100 !in 12..14 -> "$count новые ждут решения"
+    else -> "$count новых ждут решения"
+}
+
+private fun serverCountLabel(count: Int): String = when {
+    count == 0 -> "Серверов пока нет"
+    count % 10 == 1 && count % 100 != 11 -> "$count сервер в реестре"
+    count % 10 in 2..4 && count % 100 !in 12..14 -> "$count сервера в реестре"
+    else -> "$count серверов в реестре"
 }
 
 fun sampleRequests(user: UserProfile): List<RequestItem> {

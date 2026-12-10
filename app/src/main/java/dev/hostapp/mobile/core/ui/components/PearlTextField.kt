@@ -72,7 +72,7 @@ fun PearlTextField(
             label = { Text(label) },
             singleLine = true,
             isError = error != null,
-            shape = PearlShape.tile,
+            shape = PearlShape.field,
             visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
             textStyle = textStyle ?: LocalTextStyle.current,
             keyboardOptions = KeyboardOptions(
@@ -102,6 +102,10 @@ fun PearlTextField(
                 null
             },
             colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = PearlTheme.colors.card,
+                unfocusedContainerColor = PearlTheme.colors.card,
+                disabledContainerColor = PearlTheme.colors.card,
+                errorContainerColor = PearlTheme.colors.card,
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outline,
                 errorBorderColor = MaterialTheme.colorScheme.error,

@@ -75,15 +75,22 @@ fun PearlOutlineButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    danger: Boolean = false,
 ) {
+    val contentColor = when {
+        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        danger -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.primary
+    }
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.fillMaxWidth().heightIn(min = ButtonHeight),
         shape = PearlShape.pill,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor),
         border = BorderStroke(
             1.5.dp,
-            if (enabled) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant,
+            if (enabled) contentColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
         ),
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge)
