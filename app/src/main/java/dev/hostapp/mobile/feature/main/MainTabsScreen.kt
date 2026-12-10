@@ -31,6 +31,7 @@ import dev.hostapp.mobile.core.ui.components.initialsOf
 import dev.hostapp.mobile.core.ui.components.list.PearlEmptyState
 import dev.hostapp.mobile.core.ui.theme.PearlTheme
 import dev.hostapp.mobile.feature.requests.domain.RequestStatus
+import dev.hostapp.mobile.feature.requests.ui.RequestsFilterEvent
 import dev.hostapp.mobile.feature.requests.ui.RequestsListContent
 import dev.hostapp.mobile.feature.requests.ui.RequestsListUiState
 import dev.hostapp.mobile.feature.requests.ui.RequestsSegment
@@ -70,6 +71,7 @@ fun MainTabsScreen(
     onRequestsRetry: () -> Unit = {},
     onRequestsLoadMore: () -> Unit = {},
     onRequestsSegmentChange: (RequestsSegment) -> Unit = {},
+    onRequestsFilterEvent: (RequestsFilterEvent) -> Unit = {},
     onServersQueryChange: (String) -> Unit = {},
     onServersRefresh: () -> Unit = {},
     onServersRetry: () -> Unit = {},
@@ -170,9 +172,7 @@ fun MainTabsScreen(
                         } else {
                             null
                         },
-                        onFiltersClick = {
-                            scope.launch { snackbarHostState.showSnackbar("Фильтры появятся на следующем этапе") }
-                        },
+                        onFilterEvent = onRequestsFilterEvent,
                         onSegmentChange = onRequestsSegmentChange,
                     )
                     MainTab.SERVERS -> ServersListContent(

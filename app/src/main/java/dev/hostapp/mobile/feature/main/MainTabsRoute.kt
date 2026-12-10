@@ -72,6 +72,7 @@ fun MainTabsRoute(
         onRequestsRetry = requestsViewModel::onRetry,
         onRequestsLoadMore = requestsViewModel::onLoadMore,
         onRequestsSegmentChange = requestsViewModel::onSegmentChange,
+        onRequestsFilterEvent = requestsViewModel::onFilterEvent,
         onServersQueryChange = serversViewModel::onQueryChange,
         onServersRefresh = serversViewModel::refresh,
         onServersRetry = serversViewModel::retry,

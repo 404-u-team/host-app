@@ -47,6 +47,7 @@ import dev.hostapp.mobile.core.ui.theme.PearlTheme
 import dev.hostapp.mobile.feature.requests.domain.ArchiveFilter
 import dev.hostapp.mobile.feature.requests.domain.Request
 import dev.hostapp.mobile.feature.requests.domain.RequestStatus
+import dev.hostapp.mobile.feature.requests.ui.list.RequestsFilterSheet
 
 enum class RequestsListMode { NORMAL, EMPTY, LOADING, ERROR }
 
@@ -70,6 +71,8 @@ data class RequestsListUiState(
     val mode: RequestsListMode = RequestsListMode.LOADING,
     val query: String = "",
     val segment: RequestsSegment = RequestsSegment.ACTIVE,
+    val filters: RequestsFilters = RequestsFilters(),
+    val filterSheet: RequestsFilterSheetState = RequestsFilterSheetState(),
     val items: List<Request> = emptyList(),
     val banner: ErrorBanner? = null,
     val refreshing: Boolean = false,
@@ -91,7 +94,7 @@ fun RequestsListContent(
     onItemClick: (Request) -> Unit = {},
     showHeader: Boolean = true,
     onCreateRequest: (() -> Unit)? = null,
-    onFiltersClick: () -> Unit = {},
+    onFilterEvent: (RequestsFilterEvent) -> Unit = {},
     onSegmentChange: ((RequestsSegment) -> Unit)? = null,
 ) {
     // Сегмент поднимается в состояние экрана, когда хост передаёт onSegmentChange;
@@ -177,7 +180,11 @@ fun RequestsListContent(
                 placeholder = "Название, код, тег",
                 modifier = Modifier.weight(1f),
             )
-            PearlFilterButton(onClick = onFiltersClick)
+            PearlFilterButton(
+                onClick = { onFilterEvent(RequestsFilterEvent.Open) },
+                active = state.filters.hasActiveFilters,
+                count = state.filters.activeCount,
+            )
         }
 
         // Ошибка обновления/подгрузки при уже показанном списке: не прячем данные, показываем плашку.
@@ -202,7 +209,7 @@ fun RequestsListContent(
                     state = state,
                     segment = segment,
                     onCreateRequest = onCreateRequest,
-                    onResetQuery = { onQueryChange("") },
+                    onResetFilters = { onFilterEvent(RequestsFilterEvent.Reset) },
                 )
                 else -> RequestsList(
                     state = state,
@@ -213,6 +220,17 @@ fun RequestsListContent(
                 )
             }
         }
+    }
+
+    if (state.filterSheet.open) {
+        RequestsFilterSheet(
+            state = state.filterSheet,
+            onDismiss = { onFilterEvent(RequestsFilterEvent.Dismiss) },
+            onDraftChange = { onFilterEvent(RequestsFilterEvent.Update(it)) },
+            onApply = { onFilterEvent(RequestsFilterEvent.Apply) },
+            onReset = { onFilterEvent(RequestsFilterEvent.Reset) },
+            onRetryReferences = { onFilterEvent(RequestsFilterEvent.RetryReferences) },
+        )
     }
 }
 
@@ -270,14 +288,14 @@ private fun EmptyRequests(
     state: RequestsListUiState,
     segment: RequestsSegment,
     onCreateRequest: (() -> Unit)?,
-    onResetQuery: () -> Unit,
+    onResetFilters: () -> Unit,
 ) {
     when {
-        state.query.isNotBlank() -> PearlEmptyState(
+        state.query.isNotBlank() || state.filters.hasActiveFilters -> PearlEmptyState(
             title = "Ничего не нашлось",
             text = "Попробуйте изменить запрос или сбросить фильтры.",
             actionLabel = "Сбросить фильтры",
-            onAction = onResetQuery,
+            onAction = onResetFilters,
         )
         segment == RequestsSegment.ARCHIVE -> PearlEmptyState(
             title = "В архиве пусто",

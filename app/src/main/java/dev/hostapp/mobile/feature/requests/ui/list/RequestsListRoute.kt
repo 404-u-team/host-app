@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.hostapp.mobile.feature.requests.ui.RequestsFilterEvent
 import dev.hostapp.mobile.feature.requests.ui.RequestsListContent
 
 /**
@@ -20,7 +21,7 @@ fun RequestsListRoute(
     showHeader: Boolean = true,
     onItemClick: (String) -> Unit = {},
     onCreateRequest: (() -> Unit)? = null,
-    onFiltersClick: () -> Unit = {},
+    onFilterEvent: (RequestsFilterEvent) -> Unit = {},
     viewModel: RequestsListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -34,7 +35,7 @@ fun RequestsListRoute(
         onItemClick = { request -> onItemClick(request.id) },
         showHeader = showHeader,
         onCreateRequest = onCreateRequest,
-        onFiltersClick = onFiltersClick,
+        onFilterEvent = onFilterEvent,
         onSegmentChange = viewModel::onSegmentChange,
     )
 }
