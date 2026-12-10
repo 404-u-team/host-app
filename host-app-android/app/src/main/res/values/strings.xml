@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Host App</string>
+
+    <!-- Вход -->
+    <string name="login_title">Вход</string>
+    <string name="login_subtitle">Войдите, чтобы работать с заявками и серверами</string>
+    <string name="login_field_login">Логин или email</string>
+    <string name="login_field_password">Пароль</string>
+    <string name="login_submit">Войти</string>
+    <string name="login_no_account">Нет аккаунта?</string>
+    <string name="login_register_link">Зарегистрироваться</string>
+    <string name="login_verify_email">Подтвердить email</string>
+    <string name="session_expired">Сессия истекла, войдите снова</string>
+
+    <!-- Регистрация -->
+    <string name="register_title">Регистрация</string>
+    <string name="register_subtitle">Создайте аккаунт. Код подтверждения придёт на почту.</string>
+    <string name="register_field_name">Имя</string>
+    <string name="register_field_surname">Фамилия</string>
+    <string name="register_field_email">Email</string>
+    <string name="register_field_password">Пароль</string>
+    <string name="register_password_hint">От 12 символов</string>
+    <string name="register_field_repeat">Повторите пароль</string>
+    <string name="register_submit">Зарегистрироваться</string>
+    <string name="register_has_account">Уже есть аккаунт?</string>
+    <string name="register_login_link">Войти</string>
+
+    <!-- Подтверждение email -->
+    <string name="verify_title">Подтверждение email</string>
+    <string name="verify_subtitle">Мы отправили код на %1$s. Введите 6 цифр из письма.</string>
+    <string name="verify_field_code">Код из письма</string>
+    <string name="verify_code_hint">Код действует 10 минут</string>
+    <string name="verify_submit">Подтвердить</string>
+    <string name="verify_resend">Отправить код снова</string>
+    <string name="verify_resend_wait">Отправить снова через %1$s</string>
+    <string name="verify_back">Назад ко входу</string>
+
+    <!-- Принудительная смена пароля -->
+    <string name="password_title">Смена пароля</string>
+    <string name="password_subtitle">Вам выдан временный пароль. Задайте новый, чтобы продолжить.</string>
+    <string name="password_field_current">Текущий пароль</string>
+    <string name="password_field_new">Новый пароль</string>
+    <string name="password_field_repeat">Повторите новый пароль</string>
+    <string name="password_submit">Сохранить пароль</string>
+    <string name="password_logout">Выйти</string>
+
+    <!-- Старт и главный экран -->
+    <string name="splash_retry">Повторить</string>
+    <string name="splash_logout">Выйти</string>
+    <string name="main_login_label">Логин</string>
+    <string name="main_role_label">Роль</string>
+    <string name="main_stage_note">Остальные разделы появятся на следующих этапах.</string>
+    <string name="main_logout">Выйти</string>
+    <string name="logout_dialog_title">Выйти из аккаунта?</string>
+    <string name="logout_dialog_text">Чтобы вернуться, понадобится снова ввести логин и пароль.</string>
+    <string name="logout_dialog_confirm">Выйти</string>
+    <string name="logout_dialog_dismiss">Отмена</string>
+</resources>
