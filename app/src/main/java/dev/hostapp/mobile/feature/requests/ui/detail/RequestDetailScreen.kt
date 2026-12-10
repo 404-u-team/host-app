@@ -3,6 +3,7 @@ package dev.hostapp.mobile.feature.requests.ui.detail
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,9 +22,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +35,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,10 +58,12 @@ import dev.hostapp.mobile.core.ui.components.list.PearlErrorState
 import dev.hostapp.mobile.core.ui.components.list.PearlSkeletonLine
 import dev.hostapp.mobile.core.ui.components.list.StatusBadge
 import dev.hostapp.mobile.core.ui.error.ErrorBanner
+import dev.hostapp.mobile.core.ui.status.RequestStatusLabels
 import dev.hostapp.mobile.core.ui.theme.PearlShape
 import dev.hostapp.mobile.core.ui.theme.PearlTheme
 import dev.hostapp.mobile.feature.requests.domain.Priority
 import dev.hostapp.mobile.feature.requests.domain.Request
+import dev.hostapp.mobile.feature.requests.domain.RequestStatus
 import dev.hostapp.mobile.feature.requests.domain.RequestType
 import java.time.Instant
 import java.time.LocalDate
@@ -82,6 +89,10 @@ fun RequestDetailScreen(
     onConfirmAction: () -> Unit,
     onDismissConfirmation: () -> Unit,
     onCopied: () -> Unit,
+    onChangeStatus: () -> Unit,
+    onStatusSelected: (RequestStatus) -> Unit,
+    onConfirmStatus: () -> Unit,
+    onDismissStatus: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val request = state.request
@@ -111,6 +122,7 @@ fun RequestDetailScreen(
                     onArchive = onArchive,
                     onRestore = onRestore,
                     onPermanentDelete = onPermanentDelete,
+                    onChangeStatus = onChangeStatus,
                 )
             }
         },
@@ -155,6 +167,16 @@ fun RequestDetailScreen(
         onConfirm = onConfirmAction,
         onDismiss = onDismissConfirmation,
     )
+
+    if (state.statusPickerVisible && request != null) {
+        RequestStatusPickerDialog(
+            state = state,
+            request = request,
+            onSelect = onStatusSelected,
+            onConfirm = onConfirmStatus,
+            onDismiss = onDismissStatus,
+        )
+    }
 }
 
 @Composable
@@ -165,6 +187,7 @@ private fun RequestDetailActionPanel(
     onArchive: () -> Unit,
     onRestore: () -> Unit,
     onPermanentDelete: () -> Unit,
+    onChangeStatus: () -> Unit,
 ) {
     val spacing = PearlTheme.spacing
     Surface(modifier = Modifier.fillMaxWidth(), color = PearlTheme.colors.card) {
@@ -173,6 +196,25 @@ private fun RequestDetailActionPanel(
                 thickness = 1.dp,
                 color = MaterialTheme.colorScheme.outlineVariant,
             )
+            if (state.canManageStatus) {
+                // Статус меняет только ADMIN; кнопка отдельным рядом, чтобы не теснить основные действия.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = spacing.lg, end = spacing.lg, top = spacing.md),
+                ) {
+                    PearlOutlineButton(
+                        text = if (state.runningAction == RequestDetailAction.CHANGE_STATUS) {
+                            "Меняем статус…"
+                        } else {
+                            "Изменить статус"
+                        },
+                        onClick = onChangeStatus,
+                        modifier = Modifier.weight(1f),
+                        enabled = state.canChangeStatus,
+                    )
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -622,6 +664,80 @@ private fun RequestDetailDialogs(
 
         null -> Unit
     }
+}
+
+/**
+ * Выбор нового статуса: текущий статус не предлагается, применение — только после подтверждения.
+ * `COMPLETED` имеет побочный эффект (выполнение заявки), поэтому предупреждаем отдельно.
+ */
+@Composable
+private fun RequestStatusPickerDialog(
+    state: RequestDetailUiState,
+    request: Request,
+    onSelect: (RequestStatus) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { if (!state.busy) onDismiss() },
+        title = { Text("Изменить статус") },
+        text = {
+            Column {
+                Text(
+                    text = "Сейчас: «${RequestStatusLabels.of(request.status.name)}». " +
+                        "Выберите новый статус — он применится после подтверждения.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(PearlTheme.spacing.sm))
+                LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                    items(state.statusOptions, key = { it.name }) { status ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = PearlTheme.spacing.touchTarget)
+                                .clip(PearlShape.tile)
+                                .clickable(enabled = !state.busy) { onSelect(status) }
+                                .padding(
+                                    horizontal = PearlTheme.spacing.md,
+                                    vertical = PearlTheme.spacing.sm,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            StatusBadge(status = status)
+                            Spacer(Modifier.weight(1f))
+                            if (status == state.selectedStatus) {
+                                Icon(
+                                    imageVector = PearlIcons.Check,
+                                    contentDescription = "Выбрано",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (state.selectedStatus == RequestStatus.COMPLETED) {
+                    Spacer(Modifier.height(PearlTheme.spacing.sm))
+                    Text(
+                        text = "«Выполнена» запустит выполнение заявки: сервер будет создан, " +
+                            "изменён или удалён по её типу.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, enabled = state.canConfirmStatus) {
+                Text("Применить")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !state.busy) { Text("Отмена") }
+        },
+        containerColor = PearlTheme.colors.card,
+    )
 }
 
 private val DETAIL_MONTHS = listOf(

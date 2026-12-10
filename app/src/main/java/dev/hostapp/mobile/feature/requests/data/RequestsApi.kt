@@ -1,5 +1,7 @@
 package dev.hostapp.mobile.feature.requests.data
 
+import dev.hostapp.mobile.feature.requests.data.dto.BulkInputDto
+import dev.hostapp.mobile.feature.requests.data.dto.BulkResultDto
 import dev.hostapp.mobile.feature.requests.data.dto.PageRequestDto
 import dev.hostapp.mobile.feature.requests.data.dto.RequestDataDto
 import dev.hostapp.mobile.feature.requests.data.dto.RequestUpdateInputDto
@@ -67,4 +69,11 @@ interface RequestsApi {
     /** Окончательное удаление архивной заявки, только ADMIN. Ответ — 204 без тела. */
     @DELETE("api/requests/{id}/permanent")
     suspend fun deletePermanently(@Path("id") id: String)
+
+    /**
+     * Массовые операции (`ARCHIVE`, `RESTORE`, `SET_STATUS`, `ADD_TAG`, `REMOVE_TAG`);
+     * `SET_STATUS` доступна только `ADMIN`. Результат приходит по каждой заявке отдельно.
+     */
+    @POST("api/requests/bulk")
+    suspend fun bulk(@Body body: BulkInputDto): BulkResultDto
 }

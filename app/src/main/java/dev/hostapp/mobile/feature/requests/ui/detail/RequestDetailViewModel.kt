@@ -7,7 +7,9 @@ import dev.hostapp.mobile.core.network.AppError
 import dev.hostapp.mobile.core.network.asAppError
 import dev.hostapp.mobile.core.ui.error.ErrorBanner
 import dev.hostapp.mobile.core.ui.error.toBanner
+import dev.hostapp.mobile.core.ui.status.RequestStatusLabels
 import dev.hostapp.mobile.feature.requests.domain.Request
+import dev.hostapp.mobile.feature.requests.domain.RequestStatus
 import dev.hostapp.mobile.feature.requests.domain.RequestsRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -50,9 +52,18 @@ class RequestDetailViewModel @Inject constructor(
         }
         if (!sameRequest) {
             loadedRequestId = requestId
-            _state.value = RequestDetailUiState(requestId = requestId)
+            // Роль пришла из навигатора раньше загрузки: при смене заявки её не теряем.
+            _state.value = RequestDetailUiState(
+                requestId = requestId,
+                canManageStatus = _state.value.canManageStatus,
+            )
         }
         fetch(requestId)
+    }
+
+    /** ADMIN-возможность приходит из навигатора (`UserProfile.roles` содержит `Role.ADMIN`). */
+    fun setCanManageStatus(canManage: Boolean) {
+        _state.update { it.copy(canManageStatus = canManage) }
     }
 
     /** «Повторить» после ошибки и «Обновить карточку» после конфликта версий. */
@@ -156,6 +167,58 @@ class RequestDetailViewModel @Inject constructor(
         viewModelScope.launch {
             repository.restore(request.id, request.version).fold(
                 onSuccess = { updated -> applyUpdated(updated, "Заявка восстановлена") },
+                onFailure = { throwable -> handleActionFailure(throwable.asAppError()) },
+            )
+        }
+    }
+
+    /** «Изменить статус» открывает выбор; сам запрос — только после подтверждения. */
+    fun onStatusChangeRequested() {
+        if (!_state.value.canChangeStatus) return
+        _state.update {
+            it.copy(
+                statusPickerVisible = true,
+                selectedStatus = null,
+                banner = null,
+                versionConflict = false,
+            )
+        }
+    }
+
+    fun onStatusSelected(status: RequestStatus) {
+        val current = _state.value
+        if (!current.statusPickerVisible || current.busy) return
+        if (status == current.request?.status) return
+        _state.update { it.copy(selectedStatus = status) }
+    }
+
+    fun dismissStatusPicker() {
+        if (_state.value.runningAction == RequestDetailAction.CHANGE_STATUS) return
+        _state.update { it.copy(statusPickerVisible = false, selectedStatus = null) }
+    }
+
+    fun confirmStatusChange() {
+        val current = _state.value
+        val request = current.request ?: return
+        val target = current.selectedStatus ?: return
+        if (!current.canChangeStatus || target == request.status) return
+        _state.update {
+            it.copy(
+                statusPickerVisible = false,
+                selectedStatus = null,
+                runningAction = RequestDetailAction.CHANGE_STATUS,
+                banner = null,
+                versionConflict = false,
+            )
+        }
+        viewModelScope.launch {
+            repository.setStatus(request.id, target).fold(
+                onSuccess = { updated ->
+                    applyUpdated(
+                        updated,
+                        "Статус изменён: «${RequestStatusLabels.of(updated.status.name)}»",
+                    )
+                },
                 onFailure = { throwable -> handleActionFailure(throwable.asAppError()) },
             )
         }

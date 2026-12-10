@@ -1,11 +1,15 @@
 package dev.hostapp.mobile.feature.requests.data
 
+import dev.hostapp.mobile.core.network.AppError
+import dev.hostapp.mobile.core.network.AppException
 import dev.hostapp.mobile.core.network.apiCall
+import dev.hostapp.mobile.feature.requests.data.dto.BulkInputDto
 import dev.hostapp.mobile.feature.requests.data.dto.RequestUpdateInputDto
 import dev.hostapp.mobile.feature.requests.data.dto.VersionInputDto
 import dev.hostapp.mobile.feature.requests.domain.Paged
 import dev.hostapp.mobile.feature.requests.domain.Request
 import dev.hostapp.mobile.feature.requests.domain.RequestDraft
+import dev.hostapp.mobile.feature.requests.domain.RequestStatus
 import dev.hostapp.mobile.feature.requests.domain.RequestsQuery
 import dev.hostapp.mobile.feature.requests.domain.RequestsRepository
 
@@ -56,7 +60,34 @@ class RequestsRepositoryImpl(
         api.restore(id, VersionInputDto(version)).toDomain()
     }
 
+    /**
+     * Bulk `SET_STATUS` меняет только статус, поэтому после успеха карточку нужно перечитать:
+     * ответ bulk не содержит заявку, а версия и `updatedAt` уже другие.
+     */
+    override suspend fun setStatus(id: String, status: RequestStatus): Result<Request> = apiCall {
+        val result = api.bulk(
+            BulkInputDto(
+                ids = listOf(id),
+                action = BULK_ACTION_SET_STATUS,
+                status = status.wire(),
+            ),
+        )
+        val ownError = result.errors.firstOrNull { it.id.equals(id, ignoreCase = true) }
+            ?: result.errors.firstOrNull()
+        val succeeded = result.succeeded.any { it.equals(id, ignoreCase = true) }
+        if (ownError != null || !succeeded) {
+            val message = ownError?.message?.takeIf { it.isNotBlank() } ?: DEFAULT_STATUS_ERROR
+            throw AppException(AppError.Conflict(message))
+        }
+        api.get(id).toDomain()
+    }
+
     override suspend fun deletePermanently(id: String): Result<Unit> = apiCall {
         api.deletePermanently(id)
+    }
+
+    private companion object {
+        const val BULK_ACTION_SET_STATUS = "SET_STATUS"
+        const val DEFAULT_STATUS_ERROR = "Не удалось изменить статус заявки"
     }
 }

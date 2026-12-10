@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hostapp.mobile.feature.requests.domain.Request
+import dev.hostapp.mobile.feature.requests.domain.RequestStatus
 import kotlinx.coroutines.launch
 
 /**
@@ -20,7 +21,8 @@ import kotlinx.coroutines.launch
  *
  * [refreshKey] увеличивается навигатором после сохранения формы редактирования: карточка
  * возвращается из back stack и должна показать свежие данные. [onChanged] сообщает списку,
- * что архивация или восстановление изменили заявку (удаление приходит через [onDeleted]).
+ * что архивация, восстановление или смена статуса изменили заявку (удаление приходит через
+ * [onDeleted]). [canManageStatus] включает админскую смену статуса; его передаёт навигатор.
  */
 @Composable
 fun RequestDetailRoute(
@@ -29,6 +31,8 @@ fun RequestDetailRoute(
     onEdit: (Request) -> Unit,
     onDeleted: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** ADMIN (`Role.ADMIN` в `UserProfile`): показывает смену статуса на детальном экране. */
+    canManageStatus: Boolean = false,
     refreshKey: Long = 0L,
     onChanged: () -> Unit = {},
     viewModel: RequestDetailViewModel = hiltViewModel(),
@@ -37,6 +41,7 @@ fun RequestDetailRoute(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    LaunchedEffect(canManageStatus) { viewModel.setCanManageStatus(canManageStatus) }
     LaunchedEffect(requestId) { viewModel.load(requestId) }
     LaunchedEffect(refreshKey) { if (refreshKey > 0) viewModel.reload() }
 
@@ -49,6 +54,17 @@ fun RequestDetailRoute(
         if (archived != null) {
             if (previous != null && previous != archived) onChanged()
             archivedBefore = archived
+        }
+    }
+
+    // Смена статуса тоже меняет пункт списка, хотя archived не трогает.
+    var statusBefore by remember { mutableStateOf<RequestStatus?>(null) }
+    LaunchedEffect(state.request?.status) {
+        val status = state.request?.status
+        val previous = statusBefore
+        if (status != null) {
+            if (previous != null && previous != status) onChanged()
+            statusBefore = status
         }
     }
 
@@ -76,6 +92,10 @@ fun RequestDetailRoute(
         onCopied = {
             scope.launch { snackbarHostState.showSnackbar("Скопировано") }
         },
+        onChangeStatus = viewModel::onStatusChangeRequested,
+        onStatusSelected = viewModel::onStatusSelected,
+        onConfirmStatus = viewModel::confirmStatusChange,
+        onDismissStatus = viewModel::dismissStatusPicker,
         modifier = modifier,
     )
 }

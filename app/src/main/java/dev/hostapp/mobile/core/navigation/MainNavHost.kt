@@ -10,6 +10,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import dev.hostapp.mobile.core.auth.Role
 import dev.hostapp.mobile.core.auth.UserProfile
 import dev.hostapp.mobile.feature.main.MainTabsRoute
 import dev.hostapp.mobile.feature.requests.ui.detail.RequestDetailRoute
@@ -59,6 +60,8 @@ fun MainNavHost(user: UserProfile, onLogout: () -> Unit) {
         ) { entry ->
             RequestDetailRoute(
                 requestId = entry.arguments?.getString(Routes.ARG_REQUEST_ID).orEmpty(),
+                // SET_STATUS в API доступен только ADMIN; остальные правила проверяет бэкенд.
+                canManageStatus = user.roles.contains(Role.ADMIN),
                 refreshKey = detailRefresh,
                 onBack = { navController.popBackStack() },
                 onEdit = { request -> navController.navigate(Routes.requestEdit(request.id)) },

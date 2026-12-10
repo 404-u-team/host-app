@@ -17,5 +17,11 @@ interface RequestsRepository {
 
     suspend fun restore(id: String, version: Long): Result<Request>
 
+    /**
+     * Смена статуса (bulk `SET_STATUS`, только ADMIN). При успехе возвращает перечитанную
+     * заявку: статус меняет версию и, для `COMPLETED`, поля связанного сервера.
+     */
+    suspend fun setStatus(id: String, status: RequestStatus): Result<Request>
+
     suspend fun deletePermanently(id: String): Result<Unit>
 }

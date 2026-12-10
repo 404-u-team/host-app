@@ -9,7 +9,7 @@ import dev.hostapp.mobile.feature.requests.domain.RequestType
 enum class RequestDetailStatus { LOADING, CONTENT, ERROR, NOT_FOUND }
 
 /** Выполняемая сейчас мутация; блокирует повторные нажатия и включает лоадер кнопки. */
-enum class RequestDetailAction { ARCHIVE, RESTORE, DELETE_PERMANENT }
+enum class RequestDetailAction { ARCHIVE, RESTORE, DELETE_PERMANENT, CHANGE_STATUS }
 
 /** Опасные действия, которые сначала спрашивают подтверждение. */
 enum class RequestDetailConfirmation { ARCHIVE, DELETE_PERMANENT }
@@ -27,6 +27,11 @@ data class RequestDetailUiState(
     val versionConflict: Boolean = false,
     val runningAction: RequestDetailAction? = null,
     val pendingConfirmation: RequestDetailConfirmation? = null,
+    /** ADMIN-возможность приходит из навигатора, а не из карточки заявки. */
+    val canManageStatus: Boolean = false,
+    val statusPickerVisible: Boolean = false,
+    /** Статус, выбранный в диалоге, но ещё не отправленный. */
+    val selectedStatus: RequestStatus? = null,
 ) {
     val loading: Boolean get() = status == RequestDetailStatus.LOADING
 
@@ -41,6 +46,16 @@ data class RequestDetailUiState(
 
     /** Окончательное удаление доступно только для архивной заявки; роль проверяет бэкенд. */
     val canDeletePermanently: Boolean get() = !busy && request?.archived == true
+
+    /** Смена статуса — только ADMIN; остальные правила (403/409) проверяет бэкенд. */
+    val canChangeStatus: Boolean get() = canManageStatus && !busy && request != null
+
+    /** Текущий статус не предлагаем: менять его на себя бессмысленно и бэкенд это отклонит. */
+    val statusOptions: List<RequestStatus>
+        get() = request?.let { current -> RequestStatus.entries.filter { it != current.status } }.orEmpty()
+
+    val canConfirmStatus: Boolean
+        get() = !busy && selectedStatus != null && selectedStatus != request?.status
 
     val showActionPanel: Boolean get() = status == RequestDetailStatus.CONTENT && request != null
 }

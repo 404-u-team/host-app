@@ -61,6 +61,33 @@ data class RequestUpdateInputDto(
 data class VersionInputDto(val version: Long)
 
 /**
+ * `BulkInput` (`POST /api/requests/bulk`): список id, действие и параметр действия.
+ * `status` обязателен для `SET_STATUS`, `tag` — для `ADD_TAG`/`REMOVE_TAG`; необязательные
+ * поля с `null` не попадают в тело (`explicitNulls = false`).
+ */
+@Serializable
+data class BulkInputDto(
+    val ids: List<String>,
+    val action: String,
+    val status: String? = null,
+    val tag: String? = null,
+)
+
+/** `BulkError`: причина, по которой конкретная заявка не была изменена. */
+@Serializable
+data class BulkErrorDto(
+    val id: String,
+    val message: String,
+)
+
+/** `BulkResult`: id успешно обработанных заявок и ошибки по остальным. */
+@Serializable
+data class BulkResultDto(
+    val succeeded: List<String> = emptyList(),
+    val errors: List<BulkErrorDto> = emptyList(),
+)
+
+/**
  * Spring Page в форме `PageRequestView`: `content` плюс метаданные пагинации.
  * Остальные поля страницы (`pageable`, `sort`, `first`, `empty`, ...) не нужны и отбрасываются.
  */

@@ -1,5 +1,6 @@
 package dev.hostapp.mobile.feature.requests.data
 
+import dev.hostapp.mobile.feature.requests.data.dto.BulkInputDto
 import dev.hostapp.mobile.feature.requests.data.dto.PageRequestDto
 import dev.hostapp.mobile.feature.requests.data.dto.RequestDataDto
 import dev.hostapp.mobile.feature.requests.data.dto.RequestUpdateInputDto
@@ -153,6 +154,20 @@ class RequestMappersTest {
             """{"data":{"externalId":"HOST-101","title":"Новая ВМ","description":"нужен сервер","referenceId":"$REF","cpuCores":4,"ramGb":8,"diskGb":40,"urgent":true,"tags":["coursework"]},"version":5}""",
             encoded,
         )
+    }
+
+    @Test fun `BulkInput для SET_STATUS кодирует ids action и status`() {
+        val encoded = json.encodeToString(
+            BulkInputDto(ids = listOf(ID), action = "SET_STATUS", status = "APPROVED"),
+        )
+
+        assertEquals("""{"ids":["$ID"],"action":"SET_STATUS","status":"APPROVED"}""", encoded)
+    }
+
+    @Test fun `BulkInput без дополнительных параметров не шлёт null`() {
+        val encoded = json.encodeToString(BulkInputDto(ids = listOf(ID), action = "ARCHIVE"))
+
+        assertEquals("""{"ids":["$ID"],"action":"ARCHIVE"}""", encoded)
     }
 
     @Test fun `RequestSort переводится в wire-имена полей`() {

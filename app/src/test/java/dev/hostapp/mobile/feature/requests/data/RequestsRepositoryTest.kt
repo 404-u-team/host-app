@@ -30,13 +30,14 @@ import java.util.concurrent.TimeUnit
 class RequestsRepositoryTest {
     private val server = MockWebServer()
     private var next: MockResponse = jsonResponse(200, REQUEST_VIEW)
+    private val queued = ArrayDeque<MockResponse>()
     private val seen = mutableListOf<RecordedRequest>()
 
     init {
         server.dispatcher = object : mockwebserver3.Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 seen += request
-                return next
+                return if (queued.isNotEmpty()) queued.removeFirst() else next
             }
         }
         server.start()
@@ -169,6 +170,54 @@ class RequestsRepositoryTest {
         assertEquals("POST", request.method)
         assertEquals("/api/requests/$ID/restore", request.url.encodedPath)
         assertEquals("""{"version":7}""", request.body?.utf8())
+    }
+
+    @Test fun `setStatus шлёт bulk SET_STATUS и перечитывает заявку`() = runBlocking {
+        queued += jsonResponse(200, """{"succeeded":["$ID"],"errors":[]}""")
+        queued += jsonResponse(200, REQUEST_VIEW.replace("\"CREATED\"", "\"APPROVED\""))
+        val updated = repo.setStatus(ID, RequestStatus.APPROVED).getOrThrow()
+
+        assertEquals(2, seen.size)
+        val bulk = seen[0]
+        assertEquals("POST", bulk.method)
+        assertEquals("/api/requests/bulk", bulk.url.encodedPath)
+        assertEquals(
+            """{"ids":["$ID"],"action":"SET_STATUS","status":"APPROVED"}""",
+            bulk.body?.utf8(),
+        )
+        val reload = seen[1]
+        assertEquals("GET", reload.method)
+        assertEquals("/api/requests/$ID", reload.url.encodedPath)
+        assertEquals(RequestStatus.APPROVED, updated.status)
+    }
+
+    @Test fun `setStatus возвращает ошибку из bulk по заявке, не перечитывая карточку`() = runBlocking {
+        next = jsonResponse(
+            200,
+            """{"succeeded":[],"errors":[{"id":"$ID","message":"Заявка в архиве"}]}""",
+        )
+        val error = (repo.setStatus(ID, RequestStatus.COMPLETED).exceptionOrNull() as AppException).error
+        assertTrue(error is AppError.Conflict)
+        assertEquals("Заявка в архиве", error.message)
+        assertEquals(1, seen.size)
+    }
+
+    @Test fun `setStatus без id в succeeded считается ошибкой`() = runBlocking {
+        next = jsonResponse(
+            200,
+            """{"succeeded":["44444444-4444-4444-4444-444444444444"],"errors":[]}""",
+        )
+        val error = (repo.setStatus(ID, RequestStatus.REJECTED).exceptionOrNull() as AppException).error
+        assertTrue(error is AppError.Conflict)
+        assertEquals("Не удалось изменить статус заявки", error.message)
+        assertEquals(1, seen.size)
+    }
+
+    @Test fun `403 на bulk отдаётся как Forbidden`() = runBlocking {
+        next = jsonResponse(403, """{"status":403,"code":"FORBIDDEN","message":"Только администратор"}""")
+        val error = (repo.setStatus(ID, RequestStatus.APPROVED).exceptionOrNull() as AppException).error
+        assertTrue(error is AppError.Forbidden)
+        assertEquals("Только администратор", error.message)
     }
 
     @Test fun `deletePermanently принимает 204 без тела`() = runBlocking {
