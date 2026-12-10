@@ -124,4 +124,44 @@ class ServersListViewModelTest {
         assertEquals("nope", vm.state.value.query)
         assertTrue(vm.state.value.items.isEmpty())
     }
+
+    @Test fun `поиск игнорирует пробелы по краям`() {
+        coEvery { repo.list() } returns Result.success(servers)
+
+        val vm = ServersListViewModel(repo)
+        vm.onQueryChange("  DB-01  ")
+
+        assertEquals(listOf("2"), vm.state.value.items.map { it.id })
+    }
+
+    @Test fun `поиск фильтрует локально и не ходит в сеть повторно`() {
+        coEvery { repo.list() } returns Result.success(servers)
+
+        val vm = ServersListViewModel(repo)
+        vm.onQueryChange("db")
+        vm.onQueryChange("cache")
+
+        assertEquals(listOf("3"), vm.state.value.items.map { it.id })
+        coVerify(exactly = 1) { repo.list() }
+    }
+
+    @Test fun `retry после ошибки обновления возвращает список`() {
+        coEvery { repo.list() } returnsMany listOf(
+            Result.success(servers),
+            failure<List<Server>>(AppError.Network()),
+            Result.success(servers),
+        )
+
+        val vm = ServersListViewModel(repo)
+        vm.refresh()
+        assertEquals(ServersListMode.ERROR, vm.state.value.mode)
+        assertNotNull(vm.state.value.banner)
+
+        vm.retry()
+
+        assertEquals(ServersListMode.NORMAL, vm.state.value.mode)
+        assertEquals(3, vm.state.value.items.size)
+        assertNull(vm.state.value.banner)
+        coVerify(exactly = 3) { repo.list() }
+    }
 }

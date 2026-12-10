@@ -158,4 +158,72 @@ class RequestsListViewModelTest {
         assertEquals(listOf("1"), vm.state.value.items.map { it.id })
         assertNull(vm.state.value.banner)
     }
+
+    @Test fun `неудачная догрузка сохраняет список и разрешает повтор`() {
+        coEvery { repo.list(match { it.page == 0 }) } returns
+            Result.success(page(listOf(request("1")), page = 0, totalPages = 2, last = false))
+        coEvery { repo.list(match { it.page == 1 }) } returns failure(AppError.Network())
+        val vm = RequestsListViewModel(repo)
+
+        vm.onLoadMore()
+
+        assertEquals(listOf("1"), vm.state.value.items.map { it.id })
+        assertEquals("Нет связи с сервером", vm.state.value.banner?.title)
+        assertFalse(vm.state.value.loadingMore)
+        assertTrue(vm.state.value.canLoadMore)
+
+        coEvery { repo.list(match { it.page == 1 }) } returns
+            Result.success(page(listOf(request("2")), page = 1, totalPages = 2, last = true))
+        vm.onLoadMore()
+
+        assertEquals(listOf("1", "2"), vm.state.value.items.map { it.id })
+        assertNull(vm.state.value.banner)
+        assertFalse(vm.state.value.canLoadMore)
+    }
+
+    @Test fun `догрузка не дублирует уже показанные заявки`() {
+        coEvery { repo.list(match { it.page == 0 }) } returns
+            Result.success(page(listOf(request("1")), page = 0, totalPages = 2, last = false))
+        coEvery { repo.list(match { it.page == 1 }) } returns
+            Result.success(page(listOf(request("1"), request("2")), page = 1, totalPages = 2, last = true))
+        val vm = RequestsListViewModel(repo)
+
+        vm.onLoadMore()
+
+        assertEquals(listOf("1", "2"), vm.state.value.items.map { it.id })
+    }
+
+    @Test fun `loadMore ничего не делает на последней странице`() {
+        coEvery { repo.list(any()) } returns Result.success(page(listOf(request("1")), last = true))
+        val vm = RequestsListViewModel(repo)
+
+        assertFalse(vm.state.value.canLoadMore)
+        vm.onLoadMore()
+
+        coVerify(exactly = 1) { repo.list(any()) }
+        assertFalse(vm.state.value.loadingMore)
+    }
+
+    @Test fun `повторный выбор того же сегмента не перезапрашивает список`() {
+        coEvery { repo.list(any()) } returns Result.success(page(listOf(request("1"))))
+        val vm = RequestsListViewModel(repo)
+
+        vm.onSegmentChange(RequestsSegment.ACTIVE)
+
+        coVerify(exactly = 1) { repo.list(any()) }
+    }
+
+    @Test fun `409 при обновлении показывается в плашке и сохраняет список`() {
+        coEvery { repo.list(any()) } returns Result.success(page(listOf(request("1"))))
+        val vm = RequestsListViewModel(repo)
+
+        coEvery { repo.list(any()) } returns
+            failure(AppError.Conflict("Заявка уже изменена", versionConflict = true))
+        vm.onRefresh()
+
+        assertEquals(listOf("1"), vm.state.value.items.map { it.id })
+        assertEquals(RequestsListMode.NORMAL, vm.state.value.mode)
+        assertEquals("Заявка уже изменена", vm.state.value.banner?.text)
+        assertFalse(vm.state.value.refreshing)
+    }
 }
