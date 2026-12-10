@@ -143,7 +143,7 @@ fun PearlRootTopBar(
 ) {
     androidx.compose.foundation.layout.Column(modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(56.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PearlMark(size = 30.dp)
@@ -165,7 +165,7 @@ fun PearlRootTopBar(
             }
             PearlAvatar(initials = initials, onClick = onAvatarClick, size = 40.dp)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.headlineLarge,
