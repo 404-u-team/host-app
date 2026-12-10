@@ -6,10 +6,14 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.hostapp.mobile.core.network.AppError
 import dev.hostapp.mobile.core.network.asAppError
 import dev.hostapp.mobile.core.ui.error.toBanner
+import dev.hostapp.mobile.feature.references.domain.ReferencesRepository
 import dev.hostapp.mobile.feature.requests.domain.Paged
 import dev.hostapp.mobile.feature.requests.domain.Request
 import dev.hostapp.mobile.feature.requests.domain.RequestsQuery
 import dev.hostapp.mobile.feature.requests.domain.RequestsRepository
+import dev.hostapp.mobile.feature.requests.ui.RequestsFilterDraft
+import dev.hostapp.mobile.feature.requests.ui.RequestsFilterEvent
+import dev.hostapp.mobile.feature.requests.ui.RequestsFilters
 import dev.hostapp.mobile.feature.requests.ui.RequestsListMode
 import dev.hostapp.mobile.feature.requests.ui.RequestsListUiState
 import dev.hostapp.mobile.feature.requests.ui.RequestsSegment
@@ -28,11 +32,14 @@ import javax.inject.Inject
  *
  * Первая страница грузится в `init`, поиск дебаунсится на [QUERY_DEBOUNCE_MS],
  * сегмент «Активные | Архив | Все» превращается в `archive`-фильтр запроса.
+ * Фильтры листа живут в [RequestsFilters] и применяются только по событию
+ * [RequestsFilterEvent.Apply]; справочник ОС подгружается при открытии листа.
  * Ошибки не стирают уже показанный список: они уходят в [RequestsListUiState.banner].
  */
 @HiltViewModel
 class RequestsListViewModel @Inject constructor(
     private val repository: RequestsRepository,
+    private val referencesRepository: ReferencesRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(RequestsListUiState())
@@ -40,6 +47,7 @@ class RequestsListViewModel @Inject constructor(
 
     private var loadJob: Job? = null
     private var queryJob: Job? = null
+    private var referencesJob: Job? = null
 
     /** Номер актуального запроса первой страницы: результаты устаревших запросов игнорируются. */
     private var generation = 0
@@ -89,6 +97,109 @@ class RequestsListViewModel @Inject constructor(
         _state.update { it.copy(loadingMore = true, canLoadMore = false, banner = null) }
         loadJob = viewModelScope.launch {
             applyResult(repository.list(queryFor(nextPage)), append = true, requestGeneration = requestGeneration)
+        }
+    }
+
+    /** Единая точка входа для событий листа фильтров. */
+    fun onFilterEvent(event: RequestsFilterEvent) {
+        when (event) {
+            RequestsFilterEvent.Open -> openFilters()
+            RequestsFilterEvent.Dismiss -> _state.update {
+                it.copy(filterSheet = it.filterSheet.copy(open = false))
+            }
+            RequestsFilterEvent.Apply -> applyFilters()
+            RequestsFilterEvent.Reset -> resetFilters()
+            RequestsFilterEvent.RetryReferences -> loadReferences()
+            is RequestsFilterEvent.Update -> _state.update {
+                it.copy(filterSheet = it.filterSheet.copy(draft = event.draft))
+            }
+        }
+    }
+
+    private fun openFilters() {
+        _state.update { current ->
+            current.copy(
+                filterSheet = current.filterSheet.copy(
+                    open = true,
+                    draft = RequestsFilterDraft.of(current.filters),
+                ),
+            )
+        }
+        loadReferencesIfNeeded()
+    }
+
+    private fun applyFilters() {
+        val sheet = _state.value.filterSheet
+        if (!sheet.draft.isValid) return
+        _state.update { current ->
+            current.copy(
+                filters = sheet.draft.toFilters(),
+                filterSheet = current.filterSheet.copy(open = false),
+            )
+        }
+        queryJob?.cancel()
+        loadFirstPage()
+    }
+
+    /** «Сбросить» очищает и фильтры, и поиск, закрывает лист и грузит список заново. */
+    private fun resetFilters() {
+        queryJob?.cancel()
+        _state.update { current ->
+            current.copy(
+                query = "",
+                filters = RequestsFilters(),
+                filterSheet = current.filterSheet.copy(
+                    open = false,
+                    draft = RequestsFilterDraft(),
+                ),
+            )
+        }
+        loadFirstPage()
+    }
+
+    private fun loadReferencesIfNeeded() {
+        val sheet = _state.value.filterSheet
+        if (sheet.references.isNotEmpty() || sheet.referencesLoading) return
+        loadReferences()
+    }
+
+    private fun loadReferences() {
+        if (_state.value.filterSheet.referencesLoading) return
+        _state.update { current ->
+            current.copy(
+                filterSheet = current.filterSheet.copy(
+                    referencesLoading = true,
+                    referencesError = null,
+                ),
+            )
+        }
+        referencesJob?.cancel()
+        referencesJob = viewModelScope.launch {
+            referencesRepository.list().fold(
+                onSuccess = { references ->
+                    _state.update { current ->
+                        current.copy(
+                            filterSheet = current.filterSheet.copy(
+                                references = references.filter { it.enabled },
+                                referencesLoading = false,
+                                referencesError = null,
+                            ),
+                        )
+                    }
+                },
+                onFailure = {
+                    // Справочник не критичен: остальные фильтры остаются доступны,
+                    // а в секции ОС показываем сообщение и кнопку «Повторить».
+                    _state.update { current ->
+                        current.copy(
+                            filterSheet = current.filterSheet.copy(
+                                referencesLoading = false,
+                                referencesError = REFERENCES_ERROR,
+                            ),
+                        )
+                    }
+                },
+            )
         }
     }
 
@@ -155,9 +266,20 @@ class RequestsListViewModel @Inject constructor(
 
     private fun queryFor(page: Int): RequestsQuery {
         val current = _state.value
+        val filters = current.filters
         return RequestsQuery(
             q = current.query.trim().ifEmpty { null },
+            referenceId = filters.referenceId,
+            status = filters.status,
+            urgent = if (filters.urgentOnly) true else null,
+            priority = filters.priority,
+            tag = filters.tag.trim().ifEmpty { null },
             archive = current.segment.toArchiveFilter(),
+            cpu = filters.cpu,
+            // Оператор без числа ничего не фильтрует — не отправляем его.
+            cpuOp = filters.cpuOp.takeIf { filters.cpu != null },
+            sort = filters.sort,
+            direction = filters.direction,
             page = page,
             size = PAGE_SIZE,
         )
@@ -166,5 +288,6 @@ class RequestsListViewModel @Inject constructor(
     companion object {
         const val QUERY_DEBOUNCE_MS = 300L
         const val PAGE_SIZE = 20
+        const val REFERENCES_ERROR = "Не удалось загрузить список ОС"
     }
 }
