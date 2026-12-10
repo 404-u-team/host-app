@@ -43,7 +43,7 @@ import dev.hostapp.mobile.core.ui.components.list.PearlStatsSkeleton
 import dev.hostapp.mobile.core.ui.components.list.RequestCard
 import dev.hostapp.mobile.core.ui.error.ErrorBanner
 import dev.hostapp.mobile.core.ui.theme.PearlTheme
-import dev.hostapp.mobile.feature.requests.domain.RequestItem
+import dev.hostapp.mobile.feature.requests.domain.Request
 import dev.hostapp.mobile.feature.requests.domain.RequestStatus
 
 enum class RequestsListMode { NORMAL, EMPTY, LOADING, ERROR }
@@ -51,7 +51,7 @@ enum class RequestsListMode { NORMAL, EMPTY, LOADING, ERROR }
 data class RequestsListUiState(
     val mode: RequestsListMode = RequestsListMode.LOADING,
     val query: String = "",
-    val items: List<RequestItem> = emptyList(),
+    val items: List<Request> = emptyList(),
     val banner: ErrorBanner? = null,
     val refreshing: Boolean = false,
     val canLoadMore: Boolean = false,
@@ -64,8 +64,7 @@ private enum class RequestSegment(val label: String) {
     ALL("Все"),
 }
 
-private fun RequestItem.isActive(): Boolean =
-    status == RequestStatus.CREATED || status == RequestStatus.APPROVED
+private fun Request.isActive(): Boolean = !archived
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,7 +75,7 @@ fun RequestsListContent(
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
-    onItemClick: (RequestItem) -> Unit = {},
+    onItemClick: (Request) -> Unit = {},
     showHeader: Boolean = true,
     onCreateRequest: (() -> Unit)? = null,
     onFiltersClick: () -> Unit = {},
@@ -84,17 +83,18 @@ fun RequestsListContent(
     var segment by rememberSaveable { mutableStateOf(RequestSegment.ACTIVE) }
     val activeCount = remember(state.items) { state.items.count { it.isActive() } }
     val newCount = remember(state.items) { state.items.count { it.status == RequestStatus.CREATED } }
+    val urgentCount = remember(state.items) { state.items.count { it.urgent && !it.archived } }
     val archiveCount = remember(state.items) { state.items.count { !it.isActive() } }
     val stats = listOf(
         PearlStat("Активные", activeCount),
         PearlStat("Новые", newCount, PearlTheme.colors.accentNumber),
-        PearlStat("Срочные", null, MaterialTheme.colorScheme.error),
+        PearlStat("Срочные", urgentCount, MaterialTheme.colorScheme.error),
         PearlStat("В архиве", archiveCount, MaterialTheme.colorScheme.onSurfaceVariant),
     )
     val visibleItems = remember(state.items, segment) {
         when (segment) {
             RequestSegment.ACTIVE -> state.items.filter { it.isActive() }
-            RequestSegment.ARCHIVE -> state.items.filterNot { it.isActive() }
+            RequestSegment.ARCHIVE -> state.items.filter { it.archived }
             RequestSegment.ALL -> state.items
         }
     }
@@ -190,10 +190,10 @@ fun RequestsListContent(
 @Composable
 private fun RequestsList(
     state: RequestsListUiState,
-    items: List<RequestItem>,
+    items: List<Request>,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
-    onItemClick: (RequestItem) -> Unit,
+    onItemClick: (Request) -> Unit,
 ) {
     PullToRefreshBox(
         isRefreshing = state.refreshing,

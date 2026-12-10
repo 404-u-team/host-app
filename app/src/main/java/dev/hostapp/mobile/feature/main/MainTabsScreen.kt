@@ -34,12 +34,14 @@ import dev.hostapp.mobile.core.ui.components.PearlSnackbarHost
 import dev.hostapp.mobile.core.ui.components.initialsOf
 import dev.hostapp.mobile.core.ui.components.list.PearlEmptyState
 import dev.hostapp.mobile.core.ui.theme.PearlTheme
-import dev.hostapp.mobile.feature.requests.domain.RequestItem
+import dev.hostapp.mobile.feature.requests.domain.Priority
+import dev.hostapp.mobile.feature.requests.domain.Request
 import dev.hostapp.mobile.feature.requests.domain.RequestStatus
+import dev.hostapp.mobile.feature.requests.domain.RequestType
 import dev.hostapp.mobile.feature.requests.ui.RequestsListContent
 import dev.hostapp.mobile.feature.requests.ui.RequestsListMode
 import dev.hostapp.mobile.feature.requests.ui.RequestsListUiState
-import dev.hostapp.mobile.feature.servers.domain.ServerItem
+import dev.hostapp.mobile.feature.servers.domain.Server
 import dev.hostapp.mobile.feature.servers.ui.ServersListContent
 import dev.hostapp.mobile.feature.servers.ui.ServersListMode
 import dev.hostapp.mobile.feature.servers.ui.ServersListUiState
@@ -76,19 +78,17 @@ fun MainTabsScreen(
     val filteredRequests = remember(baseRequests.items, requestsQuery) {
         val q = requestsQuery.trim()
         if (q.isEmpty()) baseRequests.items else baseRequests.items.filter {
-            it.title.contains(q, ignoreCase = true) ||
-                it.id.contains(q, ignoreCase = true) ||
-                (it.serverName?.contains(q, ignoreCase = true) == true) ||
-                it.author.contains(q, ignoreCase = true)
+            it.externalId.contains(q, ignoreCase = true) ||
+                it.title.contains(q, ignoreCase = true) ||
+                it.os.contains(q, ignoreCase = true)
         }
     }
     val filteredServers = remember(baseServers.items, serversQuery) {
         val q = serversQuery.trim()
         if (q.isEmpty()) baseServers.items else baseServers.items.filter {
-            it.name.contains(q, ignoreCase = true) ||
-                it.address.contains(q, ignoreCase = true) ||
-                it.os.contains(q, ignoreCase = true) ||
-                it.tags.any { tag -> tag.contains(q, ignoreCase = true) }
+            it.hostname.contains(q, ignoreCase = true) ||
+                (it.os?.contains(q, ignoreCase = true) == true) ||
+                it.ipv4Addresses.any { ip -> ip.contains(q, ignoreCase = true) }
         }
     }
 
@@ -228,25 +228,151 @@ private fun serverCountLabel(count: Int): String = when {
     else -> "$count серверов в реестре"
 }
 
-fun sampleRequests(user: UserProfile): List<RequestItem> {
-    val own = "${user.surname} ${user.name}".trim()
+fun sampleRequests(user: UserProfile): List<Request> {
+    val owner = user.id.toString()
+    fun request(
+        id: String,
+        externalId: String,
+        title: String,
+        os: String,
+        status: RequestStatus,
+        type: RequestType,
+        createdAt: String,
+        updatedAt: String = createdAt,
+        urgent: Boolean = false,
+        archived: Boolean = false,
+        tags: List<String> = emptyList(),
+    ) = Request(
+        id = id,
+        externalId = externalId,
+        title = title,
+        description = title,
+        ownerId = owner,
+        referenceId = null,
+        referenceCode = null,
+        os = os,
+        serverId = null,
+        cpuCores = 4,
+        ramGb = 8,
+        diskGb = 100,
+        status = status,
+        type = type,
+        urgent = urgent,
+        priority = if (urgent) Priority.HIGH else Priority.STANDARD,
+        archived = archived,
+        tags = tags,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        version = 1,
+    )
     return listOf(
-        RequestItem("REQ-1042", "Доступ к базе analytics", "srv-analytics-01", RequestStatus.CREATED, own, "08.12.2026"),
-        RequestItem("REQ-1041", "Обновление Nginx", "srv-edge-02", RequestStatus.APPROVED, own, "07.12.2026"),
-        RequestItem("REQ-1039", "Перезапуск worker", "srv-app-03", RequestStatus.COMPLETED, own, "05.12.2026"),
-        RequestItem("REQ-1035", "Открыть порт 5432", "srv-db-01", RequestStatus.REJECTED, own, "02.12.2026"),
-        RequestItem("REQ-1030", "Расширить диск", "srv-db-01", RequestStatus.CANCELLED, own, "28.11.2026"),
+        request(
+            id = "00000000-0000-4000-8000-000000000042",
+            externalId = "REQ-1042",
+            title = "Доступ к базе analytics",
+            os = "Ubuntu 24.04",
+            status = RequestStatus.CREATED,
+            type = RequestType.CREATE,
+            createdAt = "2026-12-08T09:15:00Z",
+            urgent = true,
+            tags = listOf("analytics"),
+        ),
+        request(
+            id = "00000000-0000-4000-8000-000000000041",
+            externalId = "REQ-1041",
+            title = "Обновление Nginx",
+            os = "Debian 12",
+            status = RequestStatus.APPROVED,
+            type = RequestType.CHANGE,
+            createdAt = "2026-12-07T14:40:00Z",
+            updatedAt = "2026-12-08T08:05:00Z",
+            tags = listOf("edge"),
+        ),
+        request(
+            id = "00000000-0000-4000-8000-000000000039",
+            externalId = "REQ-1039",
+            title = "Перезапуск worker",
+            os = "Ubuntu 22.04",
+            status = RequestStatus.COMPLETED,
+            type = RequestType.CHANGE,
+            createdAt = "2026-12-05T11:20:00Z",
+            archived = true,
+        ),
+        request(
+            id = "00000000-0000-4000-8000-000000000035",
+            externalId = "REQ-1035",
+            title = "Открыть порт 5432",
+            os = "Ubuntu 24.04",
+            status = RequestStatus.REJECTED,
+            type = RequestType.CREATE,
+            createdAt = "2026-12-02T16:10:00Z",
+            archived = true,
+        ),
+        request(
+            id = "00000000-0000-4000-8000-000000000030",
+            externalId = "REQ-1030",
+            title = "Расширить диск",
+            os = "Debian 12",
+            status = RequestStatus.CANCELLED,
+            type = RequestType.CANCEL,
+            createdAt = "2026-11-28T10:00:00Z",
+            archived = true,
+        ),
     )
 }
 
 fun sampleRequestsState(user: UserProfile): RequestsListUiState =
     RequestsListUiState(mode = RequestsListMode.NORMAL, items = sampleRequests(user))
 
-fun sampleServers(): List<ServerItem> = listOf(
-    ServerItem("s1", "srv-analytics-01", "10.0.12.14", "Ubuntu 24.04", listOf("prod", "analytics")),
-    ServerItem("s2", "srv-edge-02", "10.0.12.22", "Debian 12", listOf("prod", "edge")),
-    ServerItem("s3", "srv-app-03", "10.0.12.31", "Ubuntu 22.04", listOf("stage")),
-    ServerItem("s4", "srv-db-01", "10.0.12.40", "PostgreSQL host / Ubuntu 24.04", listOf("prod", "db")),
+fun sampleServers(): List<Server> = listOf(
+    Server(
+        id = "00000000-0000-4000-8000-000000000101",
+        hostname = "srv-analytics-01",
+        os = "Ubuntu 24.04",
+        ipv4Addresses = listOf("10.0.12.14"),
+        ipv6Addresses = emptyList(),
+        cpuCores = 8,
+        ramGb = 32,
+        diskGb = 500,
+        createdAt = "2026-01-12T08:00:00Z",
+        updatedAt = "2026-12-08T09:15:00Z",
+    ),
+    Server(
+        id = "00000000-0000-4000-8000-000000000102",
+        hostname = "srv-edge-02",
+        os = "Debian 12",
+        ipv4Addresses = listOf("10.0.12.22", "10.0.12.23"),
+        ipv6Addresses = emptyList(),
+        cpuCores = 4,
+        ramGb = 8,
+        diskGb = 80,
+        createdAt = "2026-02-03T10:30:00Z",
+        updatedAt = "2026-12-07T14:40:00Z",
+    ),
+    Server(
+        id = "00000000-0000-4000-8000-000000000103",
+        hostname = "srv-app-03",
+        os = "Ubuntu 22.04",
+        ipv4Addresses = listOf("10.0.12.31"),
+        ipv6Addresses = emptyList(),
+        cpuCores = 4,
+        ramGb = 16,
+        diskGb = 200,
+        createdAt = "2026-03-21T12:00:00Z",
+        updatedAt = "2026-12-05T11:20:00Z",
+    ),
+    Server(
+        id = "00000000-0000-4000-8000-000000000104",
+        hostname = "srv-db-01",
+        os = "Ubuntu 24.04",
+        ipv4Addresses = listOf("10.0.12.40"),
+        ipv6Addresses = emptyList(),
+        cpuCores = 16,
+        ramGb = 64,
+        diskGb = 2000,
+        createdAt = "2026-01-05T09:00:00Z",
+        updatedAt = "2026-12-02T16:10:00Z",
+    ),
 )
 
 fun sampleServersState(): ServersListUiState = ServersListUiState(mode = ServersListMode.NORMAL, items = sampleServers())

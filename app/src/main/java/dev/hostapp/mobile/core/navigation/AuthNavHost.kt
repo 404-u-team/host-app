@@ -8,12 +8,6 @@ import dev.hostapp.mobile.feature.auth.ui.login.LoginRoute
 import dev.hostapp.mobile.feature.auth.ui.register.RegisterRoute
 import dev.hostapp.mobile.feature.auth.ui.verify.VerifyEmailRoute
 
-object Routes {
-    const val LOGIN = "login"
-    const val REGISTER = "register"
-    const val VERIFY_EMAIL = "verify-email"
-}
-
 /** Граф до входа: вход, регистрация, подтверждение email. Пароль между экранами не передаётся (см. PendingSignup). */
 @Composable
 fun AuthNavHost(sessionExpired: Boolean, onExpiredShown: () -> Unit) {

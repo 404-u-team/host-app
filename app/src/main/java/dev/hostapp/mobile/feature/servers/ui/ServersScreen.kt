@@ -41,14 +41,14 @@ import dev.hostapp.mobile.core.ui.components.list.PearlSearchField
 import dev.hostapp.mobile.core.ui.components.list.ServerCard
 import dev.hostapp.mobile.core.ui.error.ErrorBanner
 import dev.hostapp.mobile.core.ui.theme.PearlTheme
-import dev.hostapp.mobile.feature.servers.domain.ServerItem
+import dev.hostapp.mobile.feature.servers.domain.Server
 
 enum class ServersListMode { NORMAL, EMPTY, LOADING, ERROR }
 
 data class ServersListUiState(
     val mode: ServersListMode = ServersListMode.LOADING,
     val query: String = "",
-    val items: List<ServerItem> = emptyList(),
+    val items: List<Server> = emptyList(),
     val banner: ErrorBanner? = null,
     val refreshing: Boolean = false,
     val canLoadMore: Boolean = false,
@@ -64,15 +64,19 @@ fun ServersListContent(
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
-    onItemClick: (ServerItem) -> Unit = {},
+    onItemClick: (Server) -> Unit = {},
     showHeader: Boolean = true,
 ) {
     var selectedOs by rememberSaveable { mutableStateOf<String?>(null) }
     val osOptions = remember(state.items) {
-        state.items.map { it.os.substringBefore(' ') }.distinct()
+        state.items.mapNotNull { it.os?.substringBefore(' ')?.takeIf { os -> os.isNotBlank() } }.distinct()
     }
     val visibleItems = remember(state.items, selectedOs) {
-        if (selectedOs == null) state.items else state.items.filter { it.os.startsWith(selectedOs!!) }
+        if (selectedOs == null) {
+            state.items
+        } else {
+            state.items.filter { it.os?.substringBefore(' ') == selectedOs }
+        }
     }
 
     Column(
@@ -167,10 +171,10 @@ fun ServersListContent(
 @Composable
 private fun ServersList(
     state: ServersListUiState,
-    items: List<ServerItem>,
+    items: List<Server>,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
-    onItemClick: (ServerItem) -> Unit,
+    onItemClick: (Server) -> Unit,
 ) {
     PullToRefreshBox(
         isRefreshing = state.refreshing,

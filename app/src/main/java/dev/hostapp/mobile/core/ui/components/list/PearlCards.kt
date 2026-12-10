@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -31,37 +30,40 @@ import dev.hostapp.mobile.core.ui.components.PearlIcons
 import dev.hostapp.mobile.core.ui.status.RequestStatusLabels
 import dev.hostapp.mobile.core.ui.theme.PearlShape
 import dev.hostapp.mobile.core.ui.theme.PearlTheme
-import dev.hostapp.mobile.feature.requests.domain.RequestItem
-import dev.hostapp.mobile.feature.requests.domain.RequestStatus
-import dev.hostapp.mobile.feature.servers.domain.ServerItem
+import dev.hostapp.mobile.feature.requests.domain.Request
+import dev.hostapp.mobile.feature.requests.domain.RequestType
+import dev.hostapp.mobile.feature.servers.domain.Server
 
-/** Карточка заявки обычного списка: код, название, ресурс, статус, дата. */
+/** Карточка заявки обычного списка: код, название, ОС и ресурсы, статус, дата. */
 @Composable
 fun RequestCard(
-    item: RequestItem,
+    item: Request,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
+    val resources = resourceSummary(item.cpuCores, item.ramGb, item.diskGb)
+    val created = displayDate(item.createdAt)
+    val updated = displayDate(item.updatedAt)
+    val dateLabel = if (updated != created) "$created · изм. $updated" else created
     val description = buildString {
-        append(item.id)
+        append(item.externalId)
         append(", ")
         append(item.title)
         append(", ")
-        append(item.serverName ?: "Без сервера")
+        append(item.os)
         append(", ")
-        append(item.author)
+        append(resources)
         append(", ")
+        append(RequestStatusLabels.of(item.status.name))
+        append(", ")
+        append(typeLabel(item.type))
+        if (item.urgent) {
+            append(", срочная")
+        }
+        append(", создана ")
         append(item.createdAt)
-        append(", ")
-        append(
-            when (item.status) {
-                RequestStatus.CREATED -> RequestStatusLabels.CREATED
-                RequestStatus.APPROVED -> RequestStatusLabels.APPROVED
-                RequestStatus.REJECTED -> RequestStatusLabels.REJECTED
-                RequestStatus.COMPLETED -> RequestStatusLabels.COMPLETED
-                RequestStatus.CANCELLED -> RequestStatusLabels.CANCELLED
-            },
-        )
+        append(", обновлена ")
+        append(item.updatedAt)
     }
     val content: @Composable () -> Unit = {
         Column(
@@ -74,15 +76,16 @@ fun RequestCard(
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = item.id,
+                    text = item.externalId,
                     style = PearlTheme.mono.monoLabel,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = item.createdAt,
+                    text = dateLabel,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
             }
             Text(
@@ -92,25 +95,31 @@ fun RequestCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            Text(
+                text = "${item.os} · $resources",
+                style = PearlTheme.mono.monoBody,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                StatusBadge(status = item.status)
+                Spacer(Modifier.size(8.dp))
                 Text(
-                    text = item.serverName ?: "Без сервера",
-                    style = PearlTheme.mono.monoBody,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = item.author,
+                    text = typeLabel(item.type),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                StatusBadge(status = item.status)
+                if (item.urgent) {
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text = "Срочно",
+                        style = PearlTheme.mono.monoLabel,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 1,
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 Icon(
                     imageVector = PearlIcons.ChevronRight,
@@ -124,23 +133,23 @@ fun RequestCard(
     CardSurface(onClick = onClick, modifier = modifier) { content() }
 }
 
-/** Карточка сервера: плитка с иконкой, hostname, ОС, теги и IP. */
+/** Карточка сервера: плитка с иконкой, hostname, ОС, ресурсы и IP. */
 @Composable
 fun ServerCard(
-    item: ServerItem,
+    item: Server,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
+    val resources = resourceSummary(item.cpuCores, item.ramGb, item.diskGb)
+    val ipSummary = ipSummary(item)
     val description = buildString {
-        append(item.name)
+        append(item.hostname)
         append(", ")
-        append(item.os)
+        append(item.os ?: "ОС не указана")
+        append(", ")
+        append(resources)
         append(", IP ")
-        append(item.address)
-        if (item.tags.isNotEmpty()) {
-            append(", ")
-            append(item.tags.joinToString(", "))
-        }
+        append((item.ipv4Addresses + item.ipv6Addresses).joinToString(", ").ifEmpty { "не указан" })
     }
     val content: @Composable () -> Unit = {
         Row(
@@ -176,7 +185,7 @@ fun ServerCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = item.name,
+                        text = item.hostname,
                         style = PearlTheme.mono.monoTitle,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -191,7 +200,7 @@ fun ServerCard(
                     )
                 }
                 Text(
-                    text = item.os,
+                    text = item.os ?: "ОС не указана",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -199,15 +208,17 @@ fun ServerCard(
                 )
                 Spacer(Modifier.size(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(
+                    Text(
+                        text = resources,
+                        style = PearlTheme.mono.monoLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        item.tags.take(2).forEach { tag -> PearlTagChip(text = tag) }
-                    }
+                    )
                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.background) {
                         Text(
-                            text = item.address,
+                            text = ipSummary,
                             style = PearlTheme.mono.monoLabel,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
@@ -246,5 +257,31 @@ private fun CardSurface(
             shadowElevation = 2.dp,
             content = content,
         )
+    }
+}
+
+private fun typeLabel(type: RequestType): String = when (type) {
+    RequestType.CREATE -> "Создание"
+    RequestType.CHANGE -> "Изменение"
+    RequestType.CANCEL -> "Отмена"
+}
+
+private fun resourceSummary(cpuCores: Int, ramGb: Int, diskGb: Int): String =
+    "$cpuCores CPU · $ramGb ГБ RAM · $diskGb ГБ"
+
+private fun ipSummary(server: Server): String {
+    val ipv4 = server.ipv4Addresses
+    val first = ipv4.firstOrNull() ?: server.ipv6Addresses.firstOrNull() ?: return "IP не указан"
+    val rest = if (ipv4.size > 1) " +${ipv4.size - 1}" else ""
+    return first + rest
+}
+
+/** Домен хранит ISO-строки; карточка показывает дату в привычном виде. */
+private fun displayDate(raw: String): String {
+    val parts = raw.substringBefore('T').split('-')
+    return if (parts.size == 3 && parts.all { it.isNotEmpty() }) {
+        "${parts[2]}.${parts[1]}.${parts[0]}"
+    } else {
+        raw
     }
 }
