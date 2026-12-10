@@ -137,6 +137,7 @@ fun PearlRootTopBar(
     initials: String,
     modifier: Modifier = Modifier,
     unread: Boolean = false,
+    showNotifications: Boolean = false,
     onNotificationsClick: () -> Unit = {},
     onAvatarClick: (() -> Unit)? = null,
 ) {
@@ -153,16 +154,18 @@ fun PearlRootTopBar(
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(Modifier.weight(1f))
-            PearlIconButton(
-                icon = PearlIcons.Bell,
-                contentDescription = "Уведомления",
-                onClick = onNotificationsClick,
-                badge = unread,
-            )
-            Spacer(Modifier.size(8.dp))
+            if (showNotifications) {
+                PearlIconButton(
+                    icon = PearlIcons.Bell,
+                    contentDescription = "Уведомления",
+                    onClick = onNotificationsClick,
+                    badge = unread,
+                )
+                Spacer(Modifier.size(8.dp))
+            }
             PearlAvatar(initials = initials, onClick = onAvatarClick, size = 40.dp)
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.headlineLarge,
