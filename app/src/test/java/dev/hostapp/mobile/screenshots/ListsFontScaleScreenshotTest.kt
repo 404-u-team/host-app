@@ -15,7 +15,7 @@ class ListsFontScaleScreenshotTest : ScreenshotTestBase() {
 
     @Test
     fun requests() = shot("requests-list-fontscale") {
-        MainTabsScreen(user = user, onLogout = {}, initialTab = MainTab.REQUESTS, requestsState = sampleRequestsState(user))
+        MainTabsScreen(user = user, onLogout = {}, initialTab = MainTab.REQUESTS, requestsState = sampleRequestsState(user), serversState = sampleServersState())
     }
 
     @Test
