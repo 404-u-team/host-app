@@ -1,0 +1,2580 @@
+openapi: 3.0.3
+info:
+  title: Host App API
+  version: 1.0.0
+  description: |
+    REST API бэкенда Host App: реестр заявок на серверы, серверы, справочник ОС,
+    заметки, аналитика, импорт/экспорт, администрирование пользователей и аудит.
+
+    ## Аутентификация
+    Основной API (`/api/**`) использует JWT: `Authorization: Bearer <accessToken>`.
+    Пара токенов выдаётся `POST /api/auth/login`; access-токен живёт 15 минут,
+    refresh-токен — 14 дней и одноразовый (ротация при каждом обновлении).
+    Пользователь с временным паролем обязан сначала вызвать
+    `POST /api/auth/change-password` (иначе ответ `403 PASSWORD_CHANGE_REQUIRED`).
+
+    Устаревшие (`legacy`) маршруты `/auth/**`, `/requests/**`, `/servers/**`
+    дополнительно поддерживают cookie-сессию `session`, которую устанавливает
+    `POST /auth/login`.
+
+    ## Роли
+    - `VIEWER` — чтение.
+    - `EDITOR` — чтение и изменение собственных заявок.
+    - `ADMIN` — доступ ко всем заявкам и административным операциям.
+
+    ## Ошибки
+    Все ошибки возвращаются в едином формате `ApiError`. Каждый ответ содержит
+    заголовок `X-Correlation-ID`; значение из запроса переиспользуется, если оно
+    соответствует `[a-zA-Z0-9_.-]{1,64}`, иначе генерируется новое.
+
+    ## Пагинация
+    Нумерация страниц начинается с `0`, `size` — от 1 до 100.
+    Ответы со страницами имеют форму Spring Data `Page`: `content` и метаданные
+    (`totalElements`, `totalPages`, `number`, ...).
+servers:
+  - url: http://localhost:8080
+    description: Локальный запуск (Docker Compose)
+tags:
+  - name: Auth
+    description: JWT-аутентификация основного API
+  - name: Requests
+    description: Реестр заявок на серверы
+  - name: Notes
+    description: Заметки к заявкам
+  - name: References
+    description: Справочник операционных систем
+  - name: Analytics
+    description: Сводная аналитика
+  - name: Admin
+    description: Пользователи, аудит и документация
+  - name: Legacy Auth
+    description: Устаревшая cookie-аутентификация и регистрация
+  - name: Legacy Requests
+    description: Устаревшие маршруты заявок (DESKTOP/CLI)
+  - name: Legacy Servers
+    description: Устаревшие маршруты серверов
+  - name: Health
+    description: Проверка работоспособности
+security:
+  - bearerAuth: []
+paths:
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Вход по логину и паролю
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginInput'
+      responses:
+        '200':
+          description: Пара токенов
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyAttempts'
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Обновление пары токенов
+      description: Refresh-токен одноразовый; после успешного вызова возвращается новый и старый становится недействительным.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshInput'
+      responses:
+        '200':
+          description: Новая пара токенов
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Отзыв refresh-сессии
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshInput'
+      responses:
+        '204':
+          description: Сессия отозвана (идемпотентно)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: Текущий пользователь
+      responses:
+        '200':
+          description: Учётная запись текущего пользователя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/auth/change-password:
+    post:
+      tags: [Auth]
+      summary: Смена пароля
+      description: |
+        Меняет пароль и возвращает новую пару токенов. Все прочие сессии и
+        refresh-токены пользователя отзываются.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeInput'
+      responses:
+        '200':
+          description: Пароль изменён, выдана новая пара токенов
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/requests:
+    get:
+      tags: [Requests]
+      summary: Список заявок
+      description: |
+        Администратор видит все заявки, остальные — только свои.
+        По умолчанию возвращаются только неархивные заявки.
+      parameters:
+        - $ref: '#/components/parameters/RequestFilterQ'
+        - $ref: '#/components/parameters/RequestFilterReferenceId'
+        - $ref: '#/components/parameters/RequestFilterStatus'
+        - $ref: '#/components/parameters/RequestFilterUrgent'
+        - $ref: '#/components/parameters/RequestFilterPriority'
+        - $ref: '#/components/parameters/RequestFilterTag'
+        - $ref: '#/components/parameters/RequestFilterArchive'
+        - $ref: '#/components/parameters/RequestFilterCpu'
+        - $ref: '#/components/parameters/RequestFilterCpuOp'
+        - $ref: '#/components/parameters/RequestFilterSort'
+        - $ref: '#/components/parameters/SortDirection'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Страница заявок
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageRequestView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Requests]
+      summary: Создание заявки
+      description: Доступно ролям `EDITOR` и `ADMIN`. Заявка создаётся со статусом `CREATED` и типом `CREATE`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestData'
+      responses:
+        '201':
+          description: Заявка создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/requests/{id}:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [Requests]
+      summary: Заявка по идентификатору
+      responses:
+        '200':
+          description: Заявка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Requests]
+      summary: Изменение заявки
+      description: |
+        Оптимистичная блокировка по `version`. Редактировать можно только
+        активную неархивную заявку в статусе `CREATED` (кроме типа `CANCEL`),
+        доступную пользователю.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestUpdateInput'
+      responses:
+        '200':
+          description: Заявка обновлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+    delete:
+      tags: [Requests]
+      summary: Отправка заявки в архив
+      parameters:
+        - name: version
+          in: query
+          required: true
+          description: Текущая версия заявки
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+      responses:
+        '200':
+          description: Заявка отправлена в архив
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+  /api/requests/{id}/restore:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    post:
+      tags: [Requests]
+      summary: Восстановление заявки из архива
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionInput'
+      responses:
+        '200':
+          description: Заявка восстановлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+  /api/requests/{id}/permanent:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    delete:
+      tags: [Requests]
+      summary: Окончательное удаление архивной заявки
+      description: |
+        Только `ADMIN`. Заявка должна быть в архиве. Для заявки типа `CREATE`
+        связанный сервер должен быть уже удалён.
+      responses:
+        '204':
+          description: Заявка удалена
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/requests/bulk:
+    post:
+      tags: [Requests]
+      summary: Массовые операции над заявками
+      description: |
+        Выполняет операцию для каждого идентификатора и возвращает списки
+        успешных и неуспешных записей. `SET_STATUS` доступна только `ADMIN`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkInput'
+      responses:
+        '200':
+          description: Результат по каждой заявке
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/requests/{id}/notes:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [Notes]
+      summary: Заметки к заявке
+      responses:
+        '200':
+          description: Заметки, сначала закреплённые
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NoteView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Notes]
+      summary: Добавление заметки
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoteInput'
+      responses:
+        '201':
+          description: Заметка создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/requests/{id}/notes/{noteId}:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+      - name: noteId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Notes]
+      summary: Изменение заметки
+      description: Автор заметки или администратор.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoteInput'
+      responses:
+        '200':
+          description: Заметка обновлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Notes]
+      summary: Удаление заметки
+      description: Автор заметки или администратор.
+      responses:
+        '204':
+          description: Заметка удалена
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/references:
+    get:
+      tags: [References]
+      summary: Справочник операционных систем
+      parameters:
+        - name: includeDisabled
+          in: query
+          description: Включать отключённые записи. Учитывается только для `ADMIN`.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Записи справочника, отсортированные по имени
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReferenceView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [References]
+      summary: Добавление записи справочника
+      description: Только `ADMIN`. Код приводится к верхнему регистру.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReferenceCreateInput'
+      responses:
+        '201':
+          description: Запись создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/references/{id}:
+    put:
+      tags: [References]
+      summary: Изменение записи справочника
+      description: Только `ADMIN`. Код записи не изменяется.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReferenceUpdateInput'
+      responses:
+        '200':
+          description: Запись обновлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/requests/export:
+    get:
+      tags: [Requests]
+      summary: Экспорт заявок в CSV
+      description: Применяются те же фильтры, что и для списка заявок.
+      parameters:
+        - $ref: '#/components/parameters/RequestFilterQ'
+        - $ref: '#/components/parameters/RequestFilterReferenceId'
+        - $ref: '#/components/parameters/RequestFilterStatus'
+        - $ref: '#/components/parameters/RequestFilterUrgent'
+        - $ref: '#/components/parameters/RequestFilterPriority'
+        - $ref: '#/components/parameters/RequestFilterTag'
+        - $ref: '#/components/parameters/RequestFilterArchive'
+        - $ref: '#/components/parameters/RequestFilterCpu'
+        - $ref: '#/components/parameters/RequestFilterCpuOp'
+        - $ref: '#/components/parameters/RequestFilterSort'
+        - $ref: '#/components/parameters/SortDirection'
+      responses:
+        '200':
+          description: CSV-файл (UTF-8, запятые, теги через `|`)
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              example: attachment; filename=server-requests.csv
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/requests/import/preview:
+    post:
+      tags: [Requests]
+      summary: Проверка CSV-файла перед импортом
+      description: |
+        Проверяет файл целиком. При отсутствии ошибок возвращает `previewId`,
+        действительный 15 минут для `import/apply`. Максимум 1000 строк и 2 МБ.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                mode:
+                  $ref: '#/components/schemas/ImportMode'
+      responses:
+        '200':
+          description: Результат проверки
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CsvPreview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/requests/import/apply:
+    post:
+      tags: [Requests]
+      summary: Применение проверенного CSV-файла
+      description: |
+        Принимает тот же файл и `previewId`. Все строки сохраняются в одной
+        транзакции. Если файл или затронутые записи изменились после проверки,
+        нужно повторить `preview`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, previewId]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                previewId:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Импорт выполнен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CsvApplied'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/analytics/summary:
+    get:
+      tags: [Analytics]
+      summary: Сводная аналитика
+      description: Только `ADMIN`. Считается по всем заявкам.
+      responses:
+        '200':
+          description: Сводка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/users:
+    get:
+      tags: [Admin]
+      summary: Список пользователей
+      description: Только `ADMIN`.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Страница пользователей, отсортированная по логину
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageUserView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Admin]
+      summary: Создание пользователя
+      description: |
+        Только `ADMIN`. Логин должен быть адресом email. Если `temporaryPassword`
+        не передан, пароль генерируется и отправляется на email (требуется SMTP).
+        Созданный пользователь обязан сменить пароль при первом входе.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserInput'
+      responses:
+        '201':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/EmailDeliveryFailed'
+  /api/admin/users/{id}:
+    put:
+      tags: [Admin]
+      summary: Изменение пользователя
+      description: |
+        Только `ADMIN`. Администратор не может отключить себя или снять с себя
+        роль `ADMIN`. Смена логина, ролей или активности отзывает сессии.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserInput'
+      responses:
+        '200':
+          description: Пользователь обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/admin/users/{id}/reset-password:
+    post:
+      tags: [Admin]
+      summary: Сброс пароля пользователя
+      description: |
+        Только `ADMIN`. Устанавливает временный пароль и включает обязательную
+        смену при входе. Без `temporaryPassword` пароль генерируется и
+        отправляется на email (требуется SMTP).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordInput'
+      responses:
+        '200':
+          description: Пароль сброшен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/EmailDeliveryFailed'
+  /api/admin/audit:
+    get:
+      tags: [Admin]
+      summary: Журнал аудита
+      description: Только `ADMIN`. Поиск по логину, типу события/сущности, описанию и correlation ID.
+      parameters:
+        - name: q
+          in: query
+          description: Подстрока поиска (без учёта регистра)
+          schema:
+            type: string
+            maxLength: 200
+            default: ''
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [happenedAt, eventType, actorLogin]
+            default: happenedAt
+        - $ref: '#/components/parameters/SortDirection'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Страница событий аудита
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageAuditView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/docs/session:
+    post:
+      tags: [Admin]
+      summary: Cookie-сессия для Swagger UI
+      description: |
+        Устанавливает httpOnly cookie `hostapp_docs` с JWT, чтобы открыть
+        `/swagger-ui.html` и `/v3/api-docs` в браузере. Только `ADMIN`.
+      responses:
+        '204':
+          description: Cookie установлена
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              example: hostapp_docs=...; Path=/; HttpOnly; SameSite=Strict
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /auth/register:
+    post:
+      tags: [Legacy Auth]
+      summary: Регистрация
+      description: |
+        Публичный маршрут. При включённом подтверждении email возвращает
+        `verificationRequired=true` и отправляет шестизначный код. Повторный
+        вызов с теми же email и паролем продолжает незавершённую регистрацию.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterInput'
+      responses:
+        '201':
+          description: Учётная запись создана (или регистрация продолжена)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/EmailDeliveryFailed'
+  /auth/verify-email:
+    post:
+      tags: [Legacy Auth]
+      summary: Подтверждение email кодом
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailInput'
+      responses:
+        '200':
+          description: Email подтверждён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /auth/resend-email-code:
+    post:
+      tags: [Legacy Auth]
+      summary: Повторная отправка кода подтверждения
+      description: Не чаще одного раза в 60 секунд. Требует исходный пароль.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResendEmailCodeInput'
+      responses:
+        '200':
+          description: Новый код отправлен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/EmailDeliveryFailed'
+  /auth/login:
+    post:
+      tags: [Legacy Auth]
+      summary: Вход с cookie-сессией
+      description: Устанавливает httpOnly cookie `session` на 7 дней.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegacyLoginInput'
+      responses:
+        '200':
+          description: Вход выполнен
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              example: session=...; Path=/; HttpOnly; SameSite=Lax
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyLoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyAttempts'
+  /requests/create:
+    post:
+      tags: [Legacy Requests]
+      summary: Создание заявки (legacy)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegacyCreateServerRequest'
+      responses:
+        '201':
+          description: Идентификатор созданной заявки
+          content:
+            application/json:
+              schema:
+                type: string
+                format: uuid
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /requests:
+    get:
+      tags: [Legacy Requests]
+      summary: Заявки текущего пользователя (legacy)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Список заявок пользователя
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LegacyServerRequestView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /requests/admin:
+    get:
+      tags: [Legacy Requests]
+      summary: Все заявки (legacy, ADMIN)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Все заявки
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LegacyServerRequestView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /requests/all:
+    get:
+      tags: [Legacy Requests]
+      summary: Все заявки постранично (legacy, ADMIN)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Страница всех заявок
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageLegacyServerRequestView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /requests/{uuid}:
+    parameters:
+      - $ref: '#/components/parameters/LegacyRequestId'
+    get:
+      tags: [Legacy Requests]
+      summary: Заявка по UUID (legacy)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Заявка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyServerRequestView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Legacy Requests]
+      summary: Изменение параметров заявки (legacy)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegacyUpdateServerRequest'
+      responses:
+        '200':
+          description: Заявка обновлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyServerRequestView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Legacy Requests]
+      summary: Удаление заявки (legacy)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        '204':
+          description: Заявка удалена
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /requests/{uuid}/status:
+    patch:
+      tags: [Legacy Requests]
+      summary: Смена статуса заявки (legacy, ADMIN)
+      description: |
+        `COMPLETED` выполняет заявку: `CREATE` создаёт сервер, `CHANGE` изменяет,
+        `CANCEL` удаляет сервер и связанные заявки. `REJECTED` и `CANCELLED`
+        оставляют сервер без изменений.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/LegacyRequestId'
+        - name: status
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/RequestStatus'
+      responses:
+        '200':
+          description: Статус изменён, возвращена заявка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyServerRequestView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /requests/server/{uuid}/change:
+    post:
+      tags: [Legacy Requests]
+      summary: Заявка на изменение сервера
+      description: Только владелец сервера. Создаёт заявку типа `CHANGE` в статусе `CREATED`.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/LegacyServerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegacyCreateServerRequest'
+      responses:
+        '201':
+          description: Идентификатор новой заявки
+          content:
+            application/json:
+              schema:
+                type: string
+                format: uuid
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /requests/server/{uuid}/cancel:
+    post:
+      tags: [Legacy Requests]
+      summary: Заявка на отмену сервера
+      description: |
+        Только владелец сервера. Создаёт заявку типа `CANCEL`; текущие параметры
+        сервера копируются в заявку. Тело запроса не требуется.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/LegacyServerId'
+      responses:
+        '201':
+          description: Идентификатор новой заявки
+          content:
+            application/json:
+              schema:
+                type: string
+                format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /requests/{uuid}/server:
+    get:
+      tags: [Legacy Requests]
+      summary: Идентификатор связанного сервера
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/LegacyRequestId'
+      responses:
+        '200':
+          description: UUID связанного сервера
+          content:
+            application/json:
+              schema:
+                type: string
+                format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /requests/search:
+    get:
+      tags: [Legacy Requests]
+      summary: Поиск заявок по ОС (legacy)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: os
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Найденные заявки
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LegacyServerRequestView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /requests/search/cpu:
+    get:
+      tags: [Legacy Requests]
+      summary: Поиск заявок по минимальному числу ядер (legacy)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: minCpu
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Найденные заявки
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LegacyServerRequestView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /requests/filter/status:
+    get:
+      tags: [Legacy Requests]
+      summary: Фильтр заявок по статусу (legacy)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: status
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/RequestStatus'
+      responses:
+        '200':
+          description: Отфильтрованные заявки
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LegacyServerRequestView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /requests/filter/os:
+    get:
+      tags: [Legacy Requests]
+      summary: Фильтр заявок по ОС (legacy)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: os
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Отфильтрованные заявки
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LegacyServerRequestView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /requests/sort:
+    get:
+      tags: [Legacy Requests]
+      summary: Сортировка заявок (legacy)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: by
+          in: query
+          required: true
+          description: Имя поля сортировки, поддерживаемое сервисом
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Отсортированные заявки
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LegacyServerRequestView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /requests/statistics:
+    get:
+      tags: [Legacy Requests]
+      summary: Статистика заявок (legacy)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Количество заявок по статусам
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatisticsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /requests/export:
+    get:
+      tags: [Legacy Requests]
+      summary: Экспорт заявок в XLSX (legacy)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        '200':
+          description: XLSX-файл
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              example: attachment; filename=server-requests.xlsx
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /servers:
+    get:
+      tags: [Legacy Servers]
+      summary: Доступные серверы (legacy)
+      description: Администратор видит все серверы, пользователь — только назначенные ему заявками.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Серверы, отсортированные по имени
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LegacyServerView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /servers/{uuid}:
+    parameters:
+      - $ref: '#/components/parameters/LegacyServerId'
+    get:
+      tags: [Legacy Servers]
+      summary: Сервер по UUID (legacy)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Сервер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyServerView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Legacy Servers]
+      summary: Изменение сервера (legacy, ADMIN)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegacyUpdateServerInput'
+      responses:
+        '200':
+          description: Сервер обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyServerView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Legacy Servers]
+      summary: Удаление сервера (legacy, ADMIN)
+      description: Удаляет сервер и все связанные заявки в одной транзакции.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        '204':
+          description: Сервер удалён
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /health:
+    get:
+      tags: [Health]
+      summary: Проверка работоспособности
+      security: []
+      responses:
+        '200':
+          description: Сервис работает
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: OK
+  /protected-health:
+    get:
+      tags: [Health]
+      summary: Проверка защищённого маршрута
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Сервис работает, пользователь аутентифицирован
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: OK
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /actuator/health:
+    get:
+      tags: [Health]
+      summary: Actuator health
+      security: []
+      responses:
+        '200':
+          description: Состояние приложения
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /actuator/info:
+    get:
+      tags: [Health]
+      summary: Actuator info
+      security: []
+      responses:
+        '200':
+          description: Информация о приложении
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access JWT из `POST /api/auth/login`.
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+      description: Устаревшая cookie-сессия из `POST /auth/login` (7 дней).
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: Номер страницы с нуля
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      description: Размер страницы
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    SortDirection:
+      name: direction
+      in: query
+      schema:
+        type: string
+        enum: [asc, desc]
+        default: desc
+    RequestId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    LegacyRequestId:
+      name: uuid
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    LegacyServerId:
+      name: uuid
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    RequestFilterQ:
+      name: q
+      in: query
+      description: Поиск по externalId, title, description, os
+      schema:
+        type: string
+        maxLength: 200
+    RequestFilterReferenceId:
+      name: referenceId
+      in: query
+      schema:
+        type: string
+        format: uuid
+    RequestFilterStatus:
+      name: status
+      in: query
+      schema:
+        $ref: '#/components/schemas/RequestStatus'
+    RequestFilterUrgent:
+      name: urgent
+      in: query
+      schema:
+        type: boolean
+    RequestFilterPriority:
+      name: priority
+      in: query
+      schema:
+        $ref: '#/components/schemas/Priority'
+    RequestFilterTag:
+      name: tag
+      in: query
+      schema:
+        type: string
+        pattern: '[\p{L}\p{N}_-]{1,48}'
+        example: coursework
+    RequestFilterArchive:
+      name: archive
+      in: query
+      description: '`ACTIVE` — без архива, `ARCHIVED` — только архив, `ALL` — все'
+      schema:
+        type: string
+        enum: [ACTIVE, ARCHIVED, ALL]
+        default: ACTIVE
+    RequestFilterCpu:
+      name: cpu
+      in: query
+      description: Значение для сравнения с числом ядер
+      schema:
+        type: integer
+        minimum: 1
+    RequestFilterCpuOp:
+      name: cpuOp
+      in: query
+      description: Оператор сравнения для `cpu` (по умолчанию `GTE`)
+      schema:
+        type: string
+        enum: [EQ, GT, GTE, LT, LTE]
+        default: GTE
+    RequestFilterSort:
+      name: sort
+      in: query
+      description: Поле сортировки
+      schema:
+        type: string
+        enum: [createdAt, updatedAt, cpu, ram, title, externalId, priority]
+        default: createdAt
+  responses:
+    BadRequest:
+      description: Некорректный запрос
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Unauthorized:
+      description: Требуется аутентификация или сессия недействительна
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Forbidden:
+      description: Недостаточно прав (в том числе `PASSWORD_CHANGE_REQUIRED`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Conflict:
+      description: Конфликт состояния или уникальности
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    VersionConflict:
+      description: Запись уже изменилась; нужно обновить данные и повторить
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    TooManyAttempts:
+      description: Слишком много попыток входа; повторите позже (`Retry-After`)
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          example: 900
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    EmailDeliveryFailed:
+      description: Не удалось отправить письмо
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+  schemas:
+    ApiError:
+      type: object
+      required: [status, code, message, fields]
+      properties:
+        status:
+          type: integer
+          example: 400
+        code:
+          type: string
+          description: Машиночитаемый код ошибки
+          enum:
+            - BAD_REQUEST
+            - VALIDATION_ERROR
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - PASSWORD_CHANGE_REQUIRED
+            - NOT_FOUND
+            - CONFLICT
+            - VERSION_CONFLICT
+            - TOO_MANY_ATTEMPTS
+            - EMAIL_DELIVERY_FAILED
+            - INTERNAL_ERROR
+            - HTTP_ERROR
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          example: Проверьте поля запроса
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+          description: Ошибки по полям (для `VALIDATION_ERROR`)
+        correlationId:
+          type: string
+          nullable: true
+          example: 4f9c2a1e-7b3d-4a51-9f60-0e2c9d8a1b23
+    LoginInput:
+      type: object
+      required: [login, password]
+      properties:
+        login:
+          type: string
+          maxLength: 255
+          example: ADMIN
+        password:
+          type: string
+          maxLength: 255
+          format: password
+    RefreshInput:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          pattern: '[A-Za-z0-9_-]{43}'
+    PasswordChangeInput:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          maxLength: 255
+          format: password
+        newPassword:
+          type: string
+          minLength: 12
+          maxLength: 72
+          format: password
+    TokenPair:
+      type: object
+      required: [accessToken, refreshToken, expiresIn, mustChangePassword]
+      properties:
+        accessToken:
+          type: string
+          description: JWT access-токен
+        refreshToken:
+          type: string
+          description: Одноразовый refresh-токен (43 символа base64url)
+          pattern: '[A-Za-z0-9_-]{43}'
+        expiresIn:
+          type: integer
+          format: int64
+          description: Время жизни access-токена в секундах
+          example: 900
+        mustChangePassword:
+          type: boolean
+          description: Требуется смена временного пароля
+    Role:
+      type: string
+      enum: [VIEWER, EDITOR, ADMIN]
+    UserView:
+      type: object
+      required: [id, name, surname, login, roles, active, mustChangePassword, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        surname:
+          type: string
+        login:
+          type: string
+          format: email
+        roles:
+          type: array
+          uniqueItems: true
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/Role'
+        active:
+          type: boolean
+        mustChangePassword:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    UserInput:
+      type: object
+      required: [name, surname, login, roles, active]
+      properties:
+        name:
+          type: string
+          maxLength: 255
+        surname:
+          type: string
+          maxLength: 255
+        login:
+          type: string
+          format: email
+          maxLength: 255
+        roles:
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Role'
+        active:
+          type: boolean
+    CreateUserInput:
+      type: object
+      required: [account]
+      properties:
+        account:
+          $ref: '#/components/schemas/UserInput'
+        temporaryPassword:
+          type: string
+          minLength: 12
+          maxLength: 72
+          format: password
+          writeOnly: true
+          description: Если не передан, пароль генерируется и отправляется на email
+    ResetPasswordInput:
+      type: object
+      properties:
+        temporaryPassword:
+          type: string
+          minLength: 12
+          maxLength: 72
+          format: password
+          writeOnly: true
+          description: Если не передан, пароль генерируется и отправляется на email
+    RequestStatus:
+      type: string
+      enum: [CREATED, APPROVED, REJECTED, COMPLETED, CANCELLED]
+    RequestType:
+      type: string
+      enum: [CREATE, CHANGE, CANCEL]
+    Priority:
+      type: string
+      enum: [STANDARD, HIGH]
+    RequestData:
+      type: object
+      required: [title, description, referenceId, cpuCores, ramGb, diskGb, urgent, tags]
+      properties:
+        externalId:
+          type: string
+          pattern: '[a-zA-Z0-9_-]{1,80}'
+          description: Если не передан, генерируется автоматически
+          example: HOST-101
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 2000
+        referenceId:
+          type: string
+          format: uuid
+          description: Идентификатор записи справочника ОС
+        cpuCores:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        ramGb:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+        diskGb:
+          type: integer
+          minimum: 1
+          maximum: 10000000
+        urgent:
+          type: boolean
+        tags:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            pattern: '[\p{L}\p{N}_-]{1,48}'
+    RequestUpdateInput:
+      type: object
+      required: [data, version]
+      properties:
+        data:
+          $ref: '#/components/schemas/RequestData'
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+    VersionInput:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+    RequestView:
+      type: object
+      required:
+        - id
+        - externalId
+        - title
+        - description
+        - ownerId
+        - os
+        - cpuCores
+        - ramGb
+        - diskGb
+        - status
+        - type
+        - urgent
+        - priority
+        - archived
+        - tags
+        - createdAt
+        - updatedAt
+        - version
+      properties:
+        id:
+          type: string
+          format: uuid
+        externalId:
+          type: string
+          example: HOST-101
+        title:
+          type: string
+        description:
+          type: string
+        ownerId:
+          type: string
+          format: uuid
+        referenceId:
+          type: string
+          format: uuid
+          nullable: true
+        referenceCode:
+          type: string
+          nullable: true
+          example: DEBIAN
+        os:
+          type: string
+          example: Debian
+        serverId:
+          type: string
+          format: uuid
+          nullable: true
+        cpuCores:
+          type: integer
+        ramGb:
+          type: integer
+        diskGb:
+          type: integer
+        status:
+          $ref: '#/components/schemas/RequestStatus'
+        type:
+          $ref: '#/components/schemas/RequestType'
+        urgent:
+          type: boolean
+        priority:
+          $ref: '#/components/schemas/Priority'
+        archived:
+          type: boolean
+        tags:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+    BulkAction:
+      type: string
+      enum: [ARCHIVE, RESTORE, SET_STATUS, ADD_TAG, REMOVE_TAG]
+    BulkInput:
+      type: object
+      required: [ids, action]
+      properties:
+        ids:
+          type: array
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        action:
+          $ref: '#/components/schemas/BulkAction'
+        status:
+          allOf:
+            - $ref: '#/components/schemas/RequestStatus'
+          description: Обязательно для `SET_STATUS`, только `ADMIN`
+        tag:
+          type: string
+          pattern: '[\p{L}\p{N}_-]{1,48}'
+          description: Обязательно для `ADD_TAG` и `REMOVE_TAG`
+    BulkError:
+      type: object
+      required: [id, message]
+      properties:
+        id:
+          type: string
+          format: uuid
+        message:
+          type: string
+    BulkResult:
+      type: object
+      required: [succeeded, errors]
+      properties:
+        succeeded:
+          type: array
+          items:
+            type: string
+            format: uuid
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/BulkError'
+    NoteInput:
+      type: object
+      required: [body, pinned]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        pinned:
+          type: boolean
+    NoteView:
+      type: object
+      required: [id, authorId, body, pinned, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        authorId:
+          type: string
+          format: uuid
+        body:
+          type: string
+        pinned:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ReferenceView:
+      type: object
+      required: [id, code, name, enabled]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: DEBIAN
+        name:
+          type: string
+          example: Debian
+        enabled:
+          type: boolean
+    ReferenceCreateInput:
+      type: object
+      required: [code, name, enabled]
+      properties:
+        code:
+          type: string
+          pattern: '[a-zA-Z0-9_-]{1,64}'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        enabled:
+          type: boolean
+    ReferenceUpdateInput:
+      type: object
+      required: [name, enabled]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        enabled:
+          type: boolean
+    Bucket:
+      type: object
+      required: [key, count]
+      properties:
+        key:
+          type: string
+        count:
+          type: integer
+          format: int64
+    AnalyticsSummary:
+      type: object
+      required: [total, active, archived, urgent, byReference, byStatus, byPriority]
+      properties:
+        total:
+          type: integer
+          format: int64
+        active:
+          type: integer
+          format: int64
+        archived:
+          type: integer
+          format: int64
+        urgent:
+          type: integer
+          format: int64
+        averageCpu:
+          type: number
+          format: double
+          nullable: true
+        byReference:
+          type: array
+          items:
+            $ref: '#/components/schemas/Bucket'
+        byStatus:
+          type: array
+          items:
+            $ref: '#/components/schemas/Bucket'
+        byPriority:
+          type: array
+          items:
+            $ref: '#/components/schemas/Bucket'
+    ImportMode:
+      type: string
+      enum: [CREATE_ONLY, UPSERT]
+      default: CREATE_ONLY
+    RowError:
+      type: object
+      required: [row, message]
+      properties:
+        row:
+          type: integer
+          format: int64
+        message:
+          type: string
+    CsvPreview:
+      type: object
+      required: [validRows, invalidRows, errors]
+      properties:
+        previewId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Присутствует только при отсутствии ошибок
+        validRows:
+          type: integer
+        invalidRows:
+          type: integer
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/RowError'
+    CsvApplied:
+      type: object
+      required: [created, updated]
+      properties:
+        created:
+          type: integer
+        updated:
+          type: integer
+    AuditView:
+      type: object
+      required: [id, eventType, entityType, happenedAt, description]
+      properties:
+        id:
+          type: string
+          format: uuid
+        actorId:
+          type: string
+          format: uuid
+          nullable: true
+        actorLogin:
+          type: string
+          nullable: true
+        eventType:
+          type: string
+        entityType:
+          type: string
+        entityId:
+          type: string
+          format: uuid
+          nullable: true
+        happenedAt:
+          type: string
+          format: date-time
+        correlationId:
+          type: string
+          nullable: true
+        description:
+          type: string
+    SortObject:
+      type: object
+      properties:
+        empty:
+          type: boolean
+        sorted:
+          type: boolean
+        unsorted:
+          type: boolean
+    Pageable:
+      type: object
+      properties:
+        pageNumber:
+          type: integer
+        pageSize:
+          type: integer
+        offset:
+          type: integer
+          format: int64
+        paged:
+          type: boolean
+        unpaged:
+          type: boolean
+        sort:
+          $ref: '#/components/schemas/SortObject'
+    PageBase:
+      type: object
+      properties:
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+        size:
+          type: integer
+        number:
+          type: integer
+        numberOfElements:
+          type: integer
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+        pageable:
+          $ref: '#/components/schemas/Pageable'
+        sort:
+          $ref: '#/components/schemas/SortObject'
+    PageRequestView:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: '#/components/schemas/RequestView'
+    PageUserView:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: '#/components/schemas/UserView'
+    PageAuditView:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: '#/components/schemas/AuditView'
+    PageLegacyServerRequestView:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: '#/components/schemas/LegacyServerRequestView'
+    RegisterInput:
+      type: object
+      required: [name, surname, email, password]
+      properties:
+        name:
+          type: string
+          maxLength: 255
+        surname:
+          type: string
+          maxLength: 255
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        password:
+          type: string
+          maxLength: 255
+          format: password
+    RegisterResponse:
+      type: object
+      required: [id, name, surname, email, verificationRequired]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        surname:
+          type: string
+        email:
+          type: string
+          format: email
+        verificationRequired:
+          type: boolean
+    VerifyEmailInput:
+      type: object
+      required: [email, code]
+      properties:
+        email:
+          type: string
+          format: email
+        code:
+          type: string
+          pattern: '[0-9]{6}'
+    ResendEmailCodeInput:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+    LegacyLoginInput:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          maxLength: 255
+          example: ADMIN
+        password:
+          type: string
+          maxLength: 255
+          format: password
+    LegacyLoginResponse:
+      type: object
+      required: [id, name, surname, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        surname:
+          type: string
+        email:
+          type: string
+    LegacyCreateServerRequest:
+      type: object
+      required: [cpu_cores, ram_gb, disk_gb, os]
+      properties:
+        cpu_cores:
+          type: integer
+          minimum: 1
+        ram_gb:
+          type: integer
+          minimum: 1
+        disk_gb:
+          type: integer
+          minimum: 1
+        os:
+          type: string
+          minLength: 1
+    LegacyUpdateServerRequest:
+      type: object
+      required: [cpu_cores, ram_gb, disk_gb, os]
+      properties:
+        cpu_cores:
+          type: integer
+          minimum: 1
+        ram_gb:
+          type: integer
+          minimum: 1
+        disk_gb:
+          type: integer
+          minimum: 1
+        os:
+          type: string
+          minLength: 1
+    LegacyServerRequestView:
+      type: object
+      required:
+        - id
+        - owner_id
+        - cpu_cores
+        - ram_gb
+        - disk_gb
+        - os
+        - status
+        - type
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner_id:
+          type: string
+          format: uuid
+        cpu_cores:
+          type: integer
+        ram_gb:
+          type: integer
+        disk_gb:
+          type: integer
+        os:
+          type: string
+        status:
+          $ref: '#/components/schemas/RequestStatus'
+        type:
+          $ref: '#/components/schemas/RequestType'
+        server_id:
+          type: string
+          format: uuid
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    StatisticsResponse:
+      type: object
+      required: [total, created, approved, rejected, completed, cancelled]
+      properties:
+        total:
+          type: integer
+          format: int64
+        created:
+          type: integer
+          format: int64
+        approved:
+          type: integer
+          format: int64
+        rejected:
+          type: integer
+          format: int64
+        completed:
+          type: integer
+          format: int64
+        cancelled:
+          type: integer
+          format: int64
+    LegacyServerView:
+      type: object
+      required:
+        - id
+        - hostname
+        - ipv4_addresses
+        - ipv6_addresses
+        - cpu_cores
+        - ram_gb
+        - disk_gb
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        hostname:
+          type: string
+        os:
+          type: string
+          nullable: true
+        ipv4_addresses:
+          type: array
+          items:
+            type: string
+        ipv6_addresses:
+          type: array
+          items:
+            type: string
+        cpu_cores:
+          type: integer
+        ram_gb:
+          type: integer
+        disk_gb:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    LegacyUpdateServerInput:
+      type: object
+      required: [hostname, cpu_cores, ram_gb, disk_gb]
+      properties:
+        hostname:
+          type: string
+          minLength: 1
+        ipv4_addresses:
+          type: array
+          items:
+            type: string
+        ipv6_addresses:
+          type: array
+          items:
+            type: string
+        cpu_cores:
+          type: integer
+          minimum: 1
+        ram_gb:
+          type: integer
+          minimum: 1
+        disk_gb:
+          type: integer
+          minimum: 1
