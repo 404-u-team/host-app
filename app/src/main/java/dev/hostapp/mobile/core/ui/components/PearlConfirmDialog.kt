@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,9 +33,11 @@ private val DialogScreenMargin = 24.dp
 
 /**
  * Диалог подтверждения по M3: ширина 280..560 dp, поля по бокам экрана 24 dp, радиус 28 dp со всех сторон, по центру.
- * Подтверждение — заполненная кнопка primary, отмена — текстовая.
+ * Подтверждение — заполненная кнопка primary (или error при [danger]), отмена — текстовая.
  * Окно диалога — отдельное окно, которое Robolectric снимает не по центру, поэтому тот же [PearlDialogSurface]
  * можно показать и без окна ([PearlDialogOverlay]) для честного скриншота.
+ *
+ * [danger] использует коралл только для необратимых действий: удаление, отклонение, очистка.
  */
 @Composable
 fun PearlConfirmDialog(
@@ -44,6 +47,8 @@ fun PearlConfirmDialog(
     dismissLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    danger: Boolean = false,
+    confirmEnabled: Boolean = true,
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -55,7 +60,16 @@ fun PearlConfirmDialog(
                 .padding(horizontal = DialogScreenMargin),
             contentAlignment = Alignment.Center,
         ) {
-            PearlDialogSurface(title, text, confirmLabel, dismissLabel, onConfirm, onDismiss)
+            PearlDialogSurface(
+                title = title,
+                text = text,
+                confirmLabel = confirmLabel,
+                dismissLabel = dismissLabel,
+                onConfirm = onConfirm,
+                onDismiss = onDismiss,
+                danger = danger,
+                confirmEnabled = confirmEnabled,
+            )
         }
     }
 }
@@ -70,6 +84,8 @@ fun PearlDialogSurface(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    danger: Boolean = false,
+    confirmEnabled: Boolean = true,
 ) {
     val spacing = PearlTheme.spacing
     Surface(
@@ -95,7 +111,20 @@ fun PearlDialogSurface(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(onClick = onDismiss) { Text(dismissLabel) }
-                Button(onClick = onConfirm) { Text(confirmLabel) }
+                Button(
+                    onClick = onConfirm,
+                    enabled = confirmEnabled,
+                    colors = if (danger) {
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        )
+                    } else {
+                        ButtonDefaults.buttonColors()
+                    },
+                ) {
+                    Text(confirmLabel)
+                }
             }
         }
     }
@@ -114,6 +143,8 @@ fun PearlDialogOverlay(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    danger: Boolean = false,
+    confirmEnabled: Boolean = true,
 ) {
     Box(modifier.fillMaxSize()) {
         Box(
@@ -132,7 +163,16 @@ fun PearlDialogOverlay(
                 .padding(horizontal = DialogScreenMargin),
             contentAlignment = Alignment.Center,
         ) {
-            PearlDialogSurface(title, text, confirmLabel, dismissLabel, onConfirm, onDismiss)
+            PearlDialogSurface(
+                title = title,
+                text = text,
+                confirmLabel = confirmLabel,
+                dismissLabel = dismissLabel,
+                onConfirm = onConfirm,
+                onDismiss = onDismiss,
+                danger = danger,
+                confirmEnabled = confirmEnabled,
+            )
         }
     }
 }

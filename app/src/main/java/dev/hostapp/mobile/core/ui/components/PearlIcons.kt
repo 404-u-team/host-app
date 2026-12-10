@@ -27,6 +27,14 @@ object PearlIcons {
     val ChevronDown: ImageVector by lazy { lucide("ChevronDown", "m6 9 6 6 6-6") }
     val X: ImageVector by lazy { lucide("X", "M18 6 6 18", "m6 6 12 12") }
     val Check: ImageVector by lazy { lucide("Check", "M20 6 9 17l-5-5") }
+    val Minus: ImageVector by lazy { lucide("Minus", "M5 12h14") }
+    val Copy: ImageVector by lazy {
+        lucide(
+            "Copy",
+            "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z",
+            "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2",
+        )
+    }
     val CloudOff: ImageVector by lazy { lucide("CloudOff", "M10.94 5.274A7 7 0 0 1 15.71 10h1.79a4.5 4.5 0 0 1 4.222 6.057", "M18.796 18.81A4.5 4.5 0 0 1 17.5 19H9A7 7 0 0 1 5.79 5.78", "m2 2 20 20") }
     val Ellipsis: ImageVector by lazy { lucide("Ellipsis", "M12 12h.01", "M19 12h.01", "M5 12h.01") }
     val ArrowLeft: ImageVector by lazy { lucide("ArrowLeft", "m12 19-7-7 7-7", "M19 12H5") }
