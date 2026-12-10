@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.hostapp.mobile.core.ui.components.PearlErrorBanner
 import dev.hostapp.mobile.core.ui.components.PearlSegmentedTabs
 import dev.hostapp.mobile.core.ui.components.list.PearlEmptyState
 import dev.hostapp.mobile.core.ui.components.list.PearlErrorState
@@ -43,26 +44,38 @@ import dev.hostapp.mobile.core.ui.components.list.PearlStatsSkeleton
 import dev.hostapp.mobile.core.ui.components.list.RequestCard
 import dev.hostapp.mobile.core.ui.error.ErrorBanner
 import dev.hostapp.mobile.core.ui.theme.PearlTheme
+import dev.hostapp.mobile.feature.requests.domain.ArchiveFilter
 import dev.hostapp.mobile.feature.requests.domain.Request
 import dev.hostapp.mobile.feature.requests.domain.RequestStatus
 
 enum class RequestsListMode { NORMAL, EMPTY, LOADING, ERROR }
 
+/**
+ * Сегмент списка. Определяет `archive` в запросе к серверу:
+ * «Активные» → [ArchiveFilter.ACTIVE], «Архив» → [ArchiveFilter.ARCHIVED], «Все» → [ArchiveFilter.ALL].
+ */
+enum class RequestsSegment(val label: String) {
+    ACTIVE("Активные"),
+    ARCHIVE("Архив"),
+    ALL("Все"),
+}
+
+fun RequestsSegment.toArchiveFilter(): ArchiveFilter = when (this) {
+    RequestsSegment.ACTIVE -> ArchiveFilter.ACTIVE
+    RequestsSegment.ARCHIVE -> ArchiveFilter.ARCHIVED
+    RequestsSegment.ALL -> ArchiveFilter.ALL
+}
+
 data class RequestsListUiState(
     val mode: RequestsListMode = RequestsListMode.LOADING,
     val query: String = "",
+    val segment: RequestsSegment = RequestsSegment.ACTIVE,
     val items: List<Request> = emptyList(),
     val banner: ErrorBanner? = null,
     val refreshing: Boolean = false,
     val canLoadMore: Boolean = false,
     val loadingMore: Boolean = false,
 )
-
-private enum class RequestSegment(val label: String) {
-    ACTIVE("Активные"),
-    ARCHIVE("Архив"),
-    ALL("Все"),
-}
 
 private fun Request.isActive(): Boolean = !archived
 
@@ -79,8 +92,15 @@ fun RequestsListContent(
     showHeader: Boolean = true,
     onCreateRequest: (() -> Unit)? = null,
     onFiltersClick: () -> Unit = {},
+    onSegmentChange: ((RequestsSegment) -> Unit)? = null,
 ) {
-    var segment by rememberSaveable { mutableStateOf(RequestSegment.ACTIVE) }
+    // Сегмент поднимается в состояние экрана, когда хост передаёт onSegmentChange;
+    // без колбэка (превью/скриншоты) экран хранит его локально.
+    var localSegment by rememberSaveable { mutableStateOf(state.segment) }
+    val segment = if (onSegmentChange != null) state.segment else localSegment
+    val selectSegment: (RequestsSegment) -> Unit = { target ->
+        if (onSegmentChange != null) onSegmentChange(target) else localSegment = target
+    }
     val activeCount = remember(state.items) { state.items.count { it.isActive() } }
     val newCount = remember(state.items) { state.items.count { it.status == RequestStatus.CREATED } }
     val urgentCount = remember(state.items) { state.items.count { it.urgent && !it.archived } }
@@ -93,9 +113,9 @@ fun RequestsListContent(
     )
     val visibleItems = remember(state.items, segment) {
         when (segment) {
-            RequestSegment.ACTIVE -> state.items.filter { it.isActive() }
-            RequestSegment.ARCHIVE -> state.items.filter { it.archived }
-            RequestSegment.ALL -> state.items
+            RequestsSegment.ACTIVE -> state.items.filter { it.isActive() }
+            RequestsSegment.ARCHIVE -> state.items.filter { it.archived }
+            RequestsSegment.ALL -> state.items
         }
     }
     Column(
@@ -129,12 +149,12 @@ fun RequestsListContent(
                 PearlStatsRow(
                     stats = stats,
                     selectedIndex = when (segment) {
-                        RequestSegment.ACTIVE -> 0
-                        RequestSegment.ARCHIVE -> 3
-                        RequestSegment.ALL -> null
+                        RequestsSegment.ACTIVE -> 0
+                        RequestsSegment.ARCHIVE -> 3
+                        RequestsSegment.ALL -> null
                     },
                     onSelect = { index ->
-                        segment = if (index == 3) RequestSegment.ARCHIVE else RequestSegment.ACTIVE
+                        selectSegment(if (index == 3) RequestsSegment.ARCHIVE else RequestsSegment.ACTIVE)
                     },
                 )
             }
@@ -142,9 +162,9 @@ fun RequestsListContent(
         }
 
         PearlSegmentedTabs(
-            labels = RequestSegment.entries.map { it.label },
+            labels = RequestsSegment.entries.map { it.label },
             selectedIndex = segment.ordinal,
-            onSelect = { segment = RequestSegment.entries[it] },
+            onSelect = { selectSegment(RequestsSegment.entries[it]) },
         )
         Spacer(Modifier.height(14.dp))
         Row(
@@ -158,6 +178,16 @@ fun RequestsListContent(
                 modifier = Modifier.weight(1f),
             )
             PearlFilterButton(onClick = onFiltersClick)
+        }
+
+        // Ошибка обновления/подгрузки при уже показанном списке: не прячем данные, показываем плашку.
+        state.banner?.takeIf { state.mode != RequestsListMode.ERROR }?.let { banner ->
+            Spacer(Modifier.height(PearlTheme.spacing.md))
+            PearlErrorBanner(
+                banner = banner,
+                actionLabel = "Повторить",
+                onAction = onRetry,
+            )
         }
 
         Box(Modifier.fillMaxWidth().weight(1f).padding(top = 16.dp)) {
@@ -238,7 +268,7 @@ private fun RequestsList(
 @Composable
 private fun EmptyRequests(
     state: RequestsListUiState,
-    segment: RequestSegment,
+    segment: RequestsSegment,
     onCreateRequest: (() -> Unit)?,
     onResetQuery: () -> Unit,
 ) {
@@ -249,7 +279,7 @@ private fun EmptyRequests(
             actionLabel = "Сбросить фильтры",
             onAction = onResetQuery,
         )
-        segment == RequestSegment.ARCHIVE -> PearlEmptyState(
+        segment == RequestsSegment.ARCHIVE -> PearlEmptyState(
             title = "В архиве пусто",
             text = "Заявки, которые завершены или отклонены, появятся здесь.",
         )
