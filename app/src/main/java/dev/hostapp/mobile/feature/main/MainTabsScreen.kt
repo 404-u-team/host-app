@@ -39,25 +39,27 @@ fun MainTabsScreen(
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
     initialTab: MainTab = MainTab.REQUESTS,
-    requestsState: RequestsListUiState = sampleRequestsState(user),
-    serversState: ServersListUiState = sampleServersState(),
+    requestsState: RequestsListUiState? = null,
+    serversState: ServersListUiState? = null,
 ) {
+    val baseRequests = remember(user.id, user.name, user.surname) { requestsState ?: sampleRequestsState(user) }
+    val baseServers = remember { serversState ?: sampleServersState() }
     var tab by rememberSaveable { mutableStateOf(initialTab) }
-    var requestsQuery by rememberSaveable { mutableStateOf(requestsState.query) }
-    var serversQuery by rememberSaveable { mutableStateOf(serversState.query) }
+    var requestsQuery by rememberSaveable { mutableStateOf("") }
+    var serversQuery by rememberSaveable { mutableStateOf("") }
 
-    val filteredRequests = remember(requestsState.items, requestsQuery) {
+    val filteredRequests = remember(baseRequests.items, requestsQuery) {
         val q = requestsQuery.trim()
-        if (q.isEmpty()) requestsState.items else requestsState.items.filter {
+        if (q.isEmpty()) baseRequests.items else baseRequests.items.filter {
             it.title.contains(q, ignoreCase = true) ||
                 it.id.contains(q, ignoreCase = true) ||
                 (it.serverName?.contains(q, ignoreCase = true) == true) ||
                 it.author.contains(q, ignoreCase = true)
         }
     }
-    val filteredServers = remember(serversState.items, serversQuery) {
+    val filteredServers = remember(baseServers.items, serversQuery) {
         val q = serversQuery.trim()
-        if (q.isEmpty()) serversState.items else serversState.items.filter {
+        if (q.isEmpty()) baseServers.items else baseServers.items.filter {
             it.name.contains(q, ignoreCase = true) ||
                 it.address.contains(q, ignoreCase = true) ||
                 it.os.contains(q, ignoreCase = true) ||
@@ -84,20 +86,20 @@ fun MainTabsScreen(
         val inner = Modifier.padding(padding)
         when (tab) {
             MainTab.REQUESTS -> RequestsListContent(
-                state = requestsState.copy(
+                state = baseRequests.copy(
                     query = requestsQuery,
                     items = filteredRequests,
-                    mode = if (requestsState.mode == RequestsListMode.NORMAL && filteredRequests.isEmpty()) RequestsListMode.EMPTY else requestsState.mode,
+                    mode = if (baseRequests.mode == RequestsListMode.NORMAL && filteredRequests.isEmpty()) RequestsListMode.EMPTY else baseRequests.mode,
                 ),
                 onQueryChange = { requestsQuery = it },
                 onRefresh = {}, onRetry = {}, onLoadMore = {},
                 modifier = inner,
             )
             MainTab.SERVERS -> ServersListContent(
-                state = serversState.copy(
+                state = baseServers.copy(
                     query = serversQuery,
                     items = filteredServers,
-                    mode = if (serversState.mode == ServersListMode.NORMAL && filteredServers.isEmpty()) ServersListMode.EMPTY else serversState.mode,
+                    mode = if (baseServers.mode == ServersListMode.NORMAL && filteredServers.isEmpty()) ServersListMode.EMPTY else baseServers.mode,
                 ),
                 onQueryChange = { serversQuery = it },
                 onRefresh = {}, onRetry = {}, onLoadMore = {},
