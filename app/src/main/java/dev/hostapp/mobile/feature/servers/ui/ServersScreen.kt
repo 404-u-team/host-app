@@ -100,7 +100,7 @@ fun ServersListContent(
             )
             Spacer(Modifier.height(24.dp))
         } else {
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
         }
 
         PearlSearchField(

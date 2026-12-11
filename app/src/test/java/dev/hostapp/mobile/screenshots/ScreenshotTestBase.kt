@@ -36,12 +36,16 @@ abstract class ScreenshotTestBase {
     protected fun shot(
         name: String,
         window: Boolean = false,
+        beforeLight: (() -> Unit)? = null,
         afterLight: (() -> Unit)? = null,
         afterDark: (() -> Unit)? = null,
         content: @Composable () -> Unit,
     ) {
         var dark by mutableStateOf(false)
         composeRule.setContent { PearlTheme(darkTheme = dark) { content() } }
+        if (beforeLight != null) {
+            beforeLight()
+        }
         composeRule.waitForIdle()
         capture("$name-light", window)
         if (afterLight != null) {

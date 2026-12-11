@@ -1,10 +1,12 @@
 """Tiny FigCraft MCP helper (headless) for Pearlside mockups."""
-import itertools, json, re, subprocess
+import itertools, json, os, re, shutil, subprocess
+
+FIGCRAFT = os.environ.get("FIGCRAFT_CLI") or shutil.which("figcraft-cli") or "/home/box/.local/bin/figcraft-cli"
 
 class FC:
     def __init__(self, root):
         self.p = subprocess.Popen(
-            ["/home/box/.local/bin/figcraft-cli", "mcp", "--automation-write-root", root, "--automation-read-root", root],
+            [FIGCRAFT, "mcp", "--automation-write-root", root, "--automation-read-root", root],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
         self.n = itertools.count(1)
         self.rpc("initialize", {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "pearlside", "version": "1"}})

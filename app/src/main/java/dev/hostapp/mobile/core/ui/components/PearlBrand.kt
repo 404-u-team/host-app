@@ -140,6 +140,7 @@ fun PearlRootTopBar(
     showNotifications: Boolean = false,
     onNotificationsClick: () -> Unit = {},
     onAvatarClick: (() -> Unit)? = null,
+    titleAction: (@Composable () -> Unit)? = null,
 ) {
     androidx.compose.foundation.layout.Column(modifier.fillMaxWidth()) {
         Row(
@@ -166,11 +167,27 @@ fun PearlRootTopBar(
             PearlAvatar(initials = initials, onClick = onAvatarClick, size = 40.dp)
         }
         Spacer(Modifier.height(2.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineLarge,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
+        if (titleAction == null) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.size(8.dp))
+                titleAction()
+            }
+        }
         if (subtitle != null) {
             Spacer(Modifier.height(4.dp))
             Text(
