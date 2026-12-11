@@ -137,12 +137,14 @@ fun PearlRootTopBar(
     initials: String,
     modifier: Modifier = Modifier,
     unread: Boolean = false,
+    showNotifications: Boolean = false,
     onNotificationsClick: () -> Unit = {},
     onAvatarClick: (() -> Unit)? = null,
+    titleAction: (@Composable () -> Unit)? = null,
 ) {
     androidx.compose.foundation.layout.Column(modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(56.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PearlMark(size = 30.dp)
@@ -153,21 +155,39 @@ fun PearlRootTopBar(
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(Modifier.weight(1f))
-            PearlIconButton(
-                icon = PearlIcons.Bell,
-                contentDescription = "Уведомления",
-                onClick = onNotificationsClick,
-                badge = unread,
-            )
-            Spacer(Modifier.size(8.dp))
+            if (showNotifications) {
+                PearlIconButton(
+                    icon = PearlIcons.Bell,
+                    contentDescription = "Уведомления",
+                    onClick = onNotificationsClick,
+                    badge = unread,
+                )
+                Spacer(Modifier.size(8.dp))
+            }
             PearlAvatar(initials = initials, onClick = onAvatarClick, size = 40.dp)
         }
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineLarge,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
+        Spacer(Modifier.height(2.dp))
+        if (titleAction == null) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.size(8.dp))
+                titleAction()
+            }
+        }
         if (subtitle != null) {
             Spacer(Modifier.height(4.dp))
             Text(

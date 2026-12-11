@@ -45,6 +45,7 @@ val PearlTypography = Typography(
 /** Моноширинные стили для кодов, IP и цифр + overline для подписей секций. */
 @Immutable
 data class PearlMonoTypography(
+    val monoDisplayLarge: TextStyle,
     val monoDisplay: TextStyle,
     val monoTitle: TextStyle,
     val monoBody: TextStyle,
@@ -54,6 +55,7 @@ data class PearlMonoTypography(
 )
 
 val PearlMono = PearlMonoTypography(
+    monoDisplayLarge = TextStyle(fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Medium, fontSize = 54.sp, lineHeight = 60.sp, letterSpacing = -2.0.sp),
     monoDisplay = TextStyle(fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Medium, fontSize = 28.sp, lineHeight = 32.sp, letterSpacing = -1.0.sp),
     monoTitle = TextStyle(fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 22.sp, letterSpacing = 0.sp),
     monoBody = TextStyle(fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp),

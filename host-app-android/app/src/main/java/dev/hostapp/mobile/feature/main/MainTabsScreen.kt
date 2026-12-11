@@ -1,13 +1,14 @@
 package dev.hostapp.mobile.feature.main
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.hostapp.mobile.core.auth.Role
@@ -28,8 +28,11 @@ import dev.hostapp.mobile.core.ui.components.PearlNavItem
 import dev.hostapp.mobile.core.ui.components.PearlRootTopBar
 import dev.hostapp.mobile.core.ui.components.PearlSnackbarHost
 import dev.hostapp.mobile.core.ui.components.initialsOf
-import dev.hostapp.mobile.core.ui.components.list.PearlEmptyState
 import dev.hostapp.mobile.core.ui.theme.PearlTheme
+import dev.hostapp.mobile.feature.analytics.ui.AnalyticsContent
+import dev.hostapp.mobile.feature.analytics.ui.AnalyticsMode
+import dev.hostapp.mobile.feature.analytics.ui.AnalyticsUiState
+import dev.hostapp.mobile.feature.analytics.ui.components.AnalyticsRefreshButton
 import dev.hostapp.mobile.feature.requests.domain.RequestStatus
 import dev.hostapp.mobile.feature.requests.ui.RequestsFilterEvent
 import dev.hostapp.mobile.feature.requests.ui.RequestsListContent
@@ -76,6 +79,12 @@ fun MainTabsScreen(
     onServersRefresh: () -> Unit = {},
     onServersRetry: () -> Unit = {},
     onServersLoadMore: () -> Unit = {},
+    analyticsState: AnalyticsUiState = AnalyticsUiState(),
+    onAnalyticsOpened: () -> Unit = {},
+    onAnalyticsRefresh: () -> Unit = {},
+    onAnalyticsRetry: () -> Unit = {},
+    onAnalyticsRefreshErrorShown: () -> Unit = {},
+    onAnalyticsRefreshSuccessShown: () -> Unit = {},
     notice: String? = null,
     onNoticeShown: () -> Unit = {},
 ) {
@@ -94,6 +103,40 @@ fun MainTabsScreen(
         }
     }
 
+    // Аналитика грузится при первом открытии вкладки, а не при старте приложения:
+    // до этого запроса к /api/analytics/summary нет.
+    LaunchedEffect(tab) {
+        if (tab == MainTab.ANALYTICS) onAnalyticsOpened()
+    }
+
+    // Ошибка обновления не стирает старые цифры: показываем её поверх данных.
+    val analyticsRefreshError = analyticsState.refreshError
+    LaunchedEffect(analyticsRefreshError) {
+        if (analyticsRefreshError != null) {
+            onAnalyticsRefreshErrorShown()
+            scope.launch {
+                val dataLabel = analyticsState.updatedAtLabel
+                val message = if (dataLabel != null) {
+                    "Не удалось обновить · данные на $dataLabel"
+                } else {
+                    "Не удалось обновить"
+                }
+                val result = snackbarHostState.showSnackbar(
+                    message = message,
+                    actionLabel = "Повторить",
+                    duration = SnackbarDuration.Long,
+                )
+                if (result == SnackbarResult.ActionPerformed) onAnalyticsRefresh()
+            }
+        }
+    }
+    LaunchedEffect(analyticsState.refreshSucceeded) {
+        if (analyticsState.refreshSucceeded) {
+            onAnalyticsRefreshSuccessShown()
+            scope.launch { snackbarHostState.showSnackbar("Сводка обновлена") }
+        }
+    }
+
     val topTitle = when (tab) {
         MainTab.REQUESTS -> "Заявки"
         MainTab.SERVERS -> "Серверы"
@@ -103,7 +146,11 @@ fun MainTabsScreen(
     val topSubtitle = when (tab) {
         MainTab.REQUESTS -> waitingLabel(newRequests)
         MainTab.SERVERS -> serverCountLabel(serversState.items.size)
-        MainTab.ANALYTICS -> "Сводка по заявкам и серверам"
+        MainTab.ANALYTICS -> if (user.primaryRole == Role.ADMIN) {
+            "Все заявки за всё время"
+        } else {
+            "Ваши заявки за всё время"
+        }
         MainTab.PROFILE -> "Аккаунт и доступ"
     }
 
@@ -139,6 +186,21 @@ fun MainTabsScreen(
                     subtitle = topSubtitle,
                     initials = initialsOf(user.name, user.surname),
                     modifier = Modifier.padding(horizontal = PearlTheme.spacing.screenHorizontal),
+                    titleAction = if (
+                        tab == MainTab.ANALYTICS &&
+                        analyticsState.mode != AnalyticsMode.FORBIDDEN &&
+                        analyticsState.mode != AnalyticsMode.ERROR
+                    ) {
+                        {
+                            AnalyticsRefreshButton(
+                                loading = analyticsState.refreshing ||
+                                    analyticsState.mode == AnalyticsMode.LOADING,
+                                onClick = onAnalyticsRefresh,
+                            )
+                        }
+                    } else {
+                        null
+                    },
                     onNotificationsClick = {
                         if (onOpenNotifications != null) {
                             onOpenNotifications()
@@ -185,7 +247,13 @@ fun MainTabsScreen(
                         onItemClick = { server -> onOpenServer(server.id) },
                         showHeader = false,
                     )
-                    MainTab.ANALYTICS -> AnalyticsContent(modifier = Modifier.weight(1f))
+                    MainTab.ANALYTICS -> AnalyticsContent(
+                        state = analyticsState,
+                        onRefresh = onAnalyticsRefresh,
+                        onRetry = onAnalyticsRetry,
+                        onOpenRequests = { tab = MainTab.REQUESTS },
+                        modifier = Modifier.weight(1f),
+                    )
                     MainTab.PROFILE -> MainPlaceholderContent(
                         user = user,
                         onLogout = onLogout,
@@ -195,17 +263,6 @@ fun MainTabsScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun AnalyticsContent(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize()) {
-        PearlEmptyState(
-            title = "Аналитика скоро появится",
-            text = "Здесь будут графики по заявкам и серверам за выбранный период.",
-            modifier = Modifier.align(Alignment.Center),
-        )
     }
 }
 

@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.hostapp.mobile.core.auth.UserProfile
+import dev.hostapp.mobile.feature.analytics.ui.AnalyticsViewModel
 import dev.hostapp.mobile.feature.requests.ui.list.RequestsListViewModel
 import dev.hostapp.mobile.feature.servers.ui.list.ServersListViewModel
 
@@ -37,9 +38,11 @@ fun MainTabsRoute(
     onNoticeShown: () -> Unit = {},
     requestsViewModel: RequestsListViewModel = hiltViewModel(),
     serversViewModel: ServersListViewModel = hiltViewModel(),
+    analyticsViewModel: AnalyticsViewModel = hiltViewModel(),
 ) {
     val requestsState by requestsViewModel.state.collectAsStateWithLifecycle()
     val serversState by serversViewModel.state.collectAsStateWithLifecycle()
+    val analyticsState by analyticsViewModel.state.collectAsStateWithLifecycle()
 
     var handledRequestsRefresh by rememberSaveable { mutableStateOf(0L) }
     var handledServersRefresh by rememberSaveable { mutableStateOf(0L) }
@@ -77,6 +80,12 @@ fun MainTabsRoute(
         onServersRefresh = serversViewModel::refresh,
         onServersRetry = serversViewModel::retry,
         onServersLoadMore = {},
+        analyticsState = analyticsState,
+        onAnalyticsOpened = analyticsViewModel::ensureLoaded,
+        onAnalyticsRefresh = analyticsViewModel::refresh,
+        onAnalyticsRetry = analyticsViewModel::retry,
+        onAnalyticsRefreshErrorShown = analyticsViewModel::onRefreshErrorShown,
+        onAnalyticsRefreshSuccessShown = analyticsViewModel::onRefreshSuccessShown,
         notice = notice,
         onNoticeShown = onNoticeShown,
     )

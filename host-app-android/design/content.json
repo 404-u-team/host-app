@@ -1,0 +1,241 @@
+{
+ "app": "Host App",
+ "tagline": "Заявки на серверы",
+ "entity": "Заявка",
+ "entityPlural": "Заявки",
+ "user": {
+  "name": "Анна Орлова",
+  "role": "Администратор"
+ },
+ "screenTitles": {
+  "list": "Заявки",
+  "detail": "HST-0412",
+  "dashboard": "Аналитика",
+  "form": "Новая заявка"
+ },
+ "stats": [
+  {
+   "label": "Всего",
+   "value": "68",
+   "tone": "neutral"
+  },
+  {
+   "label": "Активные",
+   "value": "14",
+   "tone": "accent"
+  },
+  {
+   "label": "В архиве",
+   "value": "54",
+   "tone": "neutral"
+  },
+  {
+   "label": "Срочные",
+   "value": "7",
+   "tone": "danger"
+  }
+ ],
+ "nav": [
+  "Заявки",
+  "Серверы",
+  "Аналитика",
+  "Профиль"
+ ],
+ "navIcons": [
+  "requests",
+  "servers",
+  "analytics",
+  "profile"
+ ],
+ "search": "Поиск заявок",
+ "filters": [
+  "Все",
+  "Новые",
+  "В работе",
+  "Готово"
+ ],
+ "statuses": {
+  "created": {
+   "label": "Новая",
+   "tone": "accent"
+  },
+  "approved": {
+   "label": "Одобрена",
+   "tone": "info"
+  },
+  "completed": {
+   "label": "Выполнена",
+   "tone": "success"
+  },
+  "rejected": {
+   "label": "Отклонена",
+   "tone": "danger"
+  },
+  "cancelled": {
+   "label": "Отменена",
+   "tone": "neutral"
+  }
+ },
+ "urgentLabel": "Срочно",
+ "analytics": {
+  "title": "Аналитика",
+  "subtitle": "Все заявки за всё время",
+  "subtitleOwn": "Ваши заявки за всё время",
+  "refresh": "Обновить",
+  "refreshing": "Обновляем…",
+  "updatedAt": "Обновлено в 10:42",
+  "period": "За всё время",
+  "metrics": [
+   {
+    "key": "total",
+    "label": "Всего",
+    "value": "68",
+    "hint": "с архивом",
+    "tone": "neutral"
+   },
+   {
+    "key": "active",
+    "label": "Активные",
+    "value": "14",
+    "hint": "не в архиве",
+    "tone": "accent"
+   },
+   {
+    "key": "archived",
+    "label": "В архиве",
+    "value": "54",
+    "hint": "закрытые",
+    "tone": "neutral"
+   },
+   {
+    "key": "urgent",
+    "label": "Срочные",
+    "value": "7",
+    "hint": "включая архивные",
+    "tone": "danger"
+   },
+   {
+    "key": "averageCpu",
+    "label": "Средний CPU",
+    "value": "6,4",
+    "unit": "CPU",
+    "hint": "на заявку",
+    "tone": "primary"
+   }
+  ],
+  "averageCpuEmpty": {
+   "value": "—",
+   "hint": "нет данных"
+  },
+  "byStatus": {
+   "title": "По статусу",
+   "total": 68,
+   "rows": [
+    {
+     "key": "CREATED",
+     "label": "Новая",
+     "count": 5,
+     "tone": "created"
+    },
+    {
+     "key": "APPROVED",
+     "label": "Одобрена",
+     "count": 4,
+     "tone": "approved"
+    },
+    {
+     "key": "COMPLETED",
+     "label": "Выполнена",
+     "count": 41,
+     "tone": "completed"
+    },
+    {
+     "key": "REJECTED",
+     "label": "Отклонена",
+     "count": 12,
+     "tone": "rejected"
+    },
+    {
+     "key": "CANCELLED",
+     "label": "Отменена",
+     "count": 6,
+     "tone": "cancelled"
+    }
+   ]
+  },
+  "byReference": {
+   "title": "По операционной системе",
+   "total": 68,
+   "rows": [
+    {
+     "key": "UBUNTU2404",
+     "label": "Ubuntu 24.04 LTS",
+     "count": 24,
+     "tone": "os-a"
+    },
+    {
+     "key": "DEBIAN12",
+     "label": "Debian 12",
+     "count": 18,
+     "tone": "os-b"
+    },
+    {
+     "key": "UBUNTU2204",
+     "label": "Ubuntu 22.04 LTS",
+     "count": 15,
+     "tone": "os-c"
+    },
+    {
+     "key": "WINDOWS2022",
+     "label": "Windows Server 2022",
+     "count": 5,
+     "tone": "os-d"
+    },
+    {
+     "key": null,
+     "label": "Без справочника",
+     "count": 6,
+     "tone": "neutral"
+    }
+   ]
+  },
+  "byPriority": {
+   "title": "По приоритету",
+   "total": 68,
+   "rows": [
+    {
+     "key": "STANDARD",
+     "label": "Обычный",
+     "count": 59,
+     "tone": "standard"
+    },
+    {
+     "key": "HIGH",
+     "label": "Высокий",
+     "count": 9,
+     "tone": "high"
+    }
+   ]
+  },
+  "permission": {
+   "title": "Недостаточно прав",
+   "body": "Сводка по всем заявкам доступна администратору. Свои заявки смотрите во вкладке «Заявки».",
+   "action": "К заявкам"
+  },
+  "empty": {
+   "title": "Пока нечего считать",
+   "body": "Когда появятся первые заявки, здесь будет сводка: сколько их всего, что в работе и сколько CPU просят в среднем."
+  },
+  "error": {
+   "title": "Не удалось загрузить сводку",
+   "body": "Проверьте соединение и попробуйте ещё раз. Цифры, которые вы уже видели, останутся на экране.",
+   "retry": "Повторить"
+  },
+  "stale": "Не удалось обновить · данные на 10:38",
+  "talkback": {
+   "metric": "{label}: {value} {unit}, {hint}",
+   "row": "{label}: {count} из {total}, {percent} процентов",
+   "summary": "Сводка по всем заявкам. Всего 68, активные 14, в архиве 54, срочные 7, средний CPU 6,4."
+  }
+ }
+}

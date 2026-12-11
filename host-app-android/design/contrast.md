@@ -1,7 +1,7 @@
 # Контраст цветовых пар (WCAG 2.2 AA)
 
-Проверено скриптом `figsrc/contrast.py` по значениям из `tokens.json`. Порог: 4.5:1 для обычного текста, 3:1 для крупного текста (≥ 24 sp или ≥ 18.5 sp жирным) и UI-границ.
-Всего пар: 152, не проходят: 0.
+Проверено скриптом `source/contrast.py` по значениям из `tokens.json`. Порог: 4.5:1 для обычного текста, 3:1 для крупного текста (≥ 24 sp или ≥ 18.5 sp жирным) и UI-границ.
+Всего пар: 158, не проходят: 0.
 
 Изменения после проверки: `ink.40` (`onSurfaceVariant`, вторичный текст) `#566B72 → #4E6268`. На `surfaceVariant` / `segmentTrack` / ореоле было 4.26–4.39. Добавлен `outline` `#7E8A8C` (3.6:1 на белом) для границ полей и OutlineButton: прежняя линия `#E2DDD3` (1.3:1) осталась только декоративной (`outlineVariant`).
 
@@ -43,6 +43,9 @@
 | onSurface | `#14313A` | segmentSelected | `#FFFFFF` | 13.72 | 4.5 | ✅ |
 | primary | `#1E6B73` | card | `#FFFFFF` | 6.17 | 4.5 | ✅ |
 | primary | `#1E6B73` | navIndicator | `#DAEEF0` | 5.13 | 4.5 | ✅ |
+| primary | `#1E6B73` | primaryContainer | `#DAEEF0` | 5.13 | 4.5 | ✅ |
+| onSurfaceVariant | `#4E6268` | primaryContainer | `#DAEEF0` | 5.34 | 4.5 | ✅ |
+| error | `#B73A27` | errorContainer | `#F8E3DE` | 4.67 | 4.5 | ✅ |
 | primary | `#1E6B73` | background | `#F3F0EA` | 5.42 | 4.5 | ✅ |
 | error | `#B73A27` | card | `#FFFFFF` | 5.76 | 4.5 | ✅ |
 | error | `#B73A27` | background | `#F3F0EA` | 5.06 | 4.5 | ✅ |
@@ -124,6 +127,9 @@
 | onSurface | `#E9F1EF` | segmentSelected | `#1D3C46` | 10.24 | 4.5 | ✅ |
 | primary | `#6CC6CD` | card | `#12262D` | 7.90 | 4.5 | ✅ |
 | primary | `#6CC6CD` | navIndicator | `#1D3C46` | 5.93 | 4.5 | ✅ |
+| primary | `#6CC6CD` | primaryContainer | `#1D3C46` | 5.93 | 4.5 | ✅ |
+| onSurfaceVariant | `#93ABB0` | primaryContainer | `#1D3C46` | 4.86 | 4.5 | ✅ |
+| error | `#FF8F78` | errorContainer | `#401F1C` | 6.61 | 4.5 | ✅ |
 | primary | `#6CC6CD` | background | `#0B1A20` | 8.96 | 4.5 | ✅ |
 | error | `#FF8F78` | card | `#12262D` | 7.05 | 4.5 | ✅ |
 | error | `#FF8F78` | background | `#0B1A20` | 7.99 | 4.5 | ✅ |

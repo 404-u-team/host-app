@@ -69,7 +69,7 @@ fun MainPlaceholderContent(
                     initials = initialsOf(user.name, user.surname),
                 )
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(

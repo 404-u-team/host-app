@@ -3,7 +3,7 @@ import json, os, re
 from palette import PRIM, M3, EXT, EXT1, P
 import contrast
 
-OUT = "/workspace/pearlside-design/handoff"
+OUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.makedirs(OUT + "/compose", exist_ok=True)
 
 def col(h, alpha=None):
@@ -36,6 +36,7 @@ TYPE = {  # name: (family, weight, size, lineHeight, letterSpacing, note)
  "labelSmall": (SANS, 500, 12, 16, 0.2, "Подписи BottomNav, StatsRow. Минимум для текста: 12 sp"),
 }
 MONO_T = {
+ "monoDisplayLarge": (MONO, 500, 54, 60, -2.0, "Число «Всего» в герое аналитики"),
  "monoDisplay": (MONO, 500, 28, 32, -1.0, "Цифры в StatsRow и ConfigTiles"),
  "monoTitle": (MONO, 500, 16, 22, 0, "Hostname в ServerCard"),
  "monoBody": (MONO, 400, 13, 18, 0, "Ресурсы «8 CPU · 32 ГБ · 500 ГБ», IP"),
@@ -92,7 +93,7 @@ def build_tokens():
 def build_contrast():
     rows, fails = contrast.report()
     L = ["# Контраст цветовых пар (WCAG 2.2 AA)", "",
-         "Проверено скриптом `figsrc/contrast.py` по значениям из `tokens.json`. Порог: 4.5:1 для обычного текста, 3:1 для крупного текста (≥ 24 sp или ≥ 18.5 sp жирным) и UI-границ.",
+         "Проверено скриптом `source/contrast.py` по значениям из `tokens.json`. Порог: 4.5:1 для обычного текста, 3:1 для крупного текста (≥ 24 sp или ≥ 18.5 sp жирным) и UI-границ.",
          f"Всего пар: {len(rows)}, не проходят: {len(fails)}.", "",
          "Изменения после проверки: `ink.40` (`onSurfaceVariant`, вторичный текст) `#566B72 → #4E6268`. На `surfaceVariant` / `segmentTrack` / ореоле было 4.26–4.39. Добавлен `outline` `#7E8A8C` (3.6:1 на белом) для границ полей и OutlineButton: прежняя линия `#E2DDD3` (1.3:1) осталась только декоративной (`outlineVariant`).", ""]
     for mode in ["light", "dark"]:
@@ -111,7 +112,7 @@ def kc(h, a="FF"): return f"Color(0x{a}{h.lstrip('#').upper()})"
 
 def build_kotlin():
     pkg = "dev.hostapp.mobile.core.ui.theme"
-    hdr = f"// Сгенерировано из tokens.json (figsrc/gen_tokens.py). Не править вручную: меняйте токены.\npackage {pkg}\n\n"
+    hdr = f"// Сгенерировано из tokens.json (source/gen_tokens.py). Не править вручную: меняйте токены.\npackage {pkg}\n\n"
     # Color.kt
     c = [hdr + "import androidx.compose.material3.darkColorScheme\nimport androidx.compose.material3.lightColorScheme\nimport androidx.compose.runtime.Immutable\nimport androidx.compose.runtime.staticCompositionLocalOf\nimport androidx.compose.ui.graphics.Color\n",
          "/** Примитивы палитры (color.primitive.*). */", "object PearlPalette {"]

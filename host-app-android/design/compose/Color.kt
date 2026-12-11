@@ -1,4 +1,4 @@
-// Сгенерировано из tokens.json (figsrc/gen_tokens.py). Не править вручную: меняйте токены.
+// Сгенерировано из tokens.json (source/gen_tokens.py). Не править вручную: меняйте токены.
 package dev.hostapp.mobile.core.ui.theme
 
 import androidx.compose.material3.darkColorScheme
